@@ -43,7 +43,7 @@ const inAddon = !!process.env.SUPERVISOR_TOKEN;
 // Bump together with config.yaml `version`. Logged at boot so the add-on log shows exactly
 // which code is running — the only reliable way to tell a Rebuild actually picked up changes
 // (a local add-on bakes in whatever files are in the host's /addons folder, not GitHub).
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 
 const toList = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[\n,]/))
   .map((s) => String(s).trim()).filter(Boolean);
@@ -571,7 +571,28 @@ const server = http.createServer((req, res) => proxy.web(req, res));
 // upgrade passes straight through to HA — notably /api/webrtc/ws (go2rtc / WebRTC & MSE
 // camera-stream signaling) and Assist-pipeline sockets. Destroying them (the old default
 // branch) broke camera streams with ws close code 1006.
-const wss = new WebSocketServer({ noServer: true });
+// `perMessageDeflate: true` here is a cherry-pick of upstream PR #14, taken into
+// this fork ahead of the merge because the maintainer has not been active since
+// 2026-08-26 and the fleet pays for it on every page load.
+//
+// The `ws` library does NOT enable compression server-side by default, so simply
+// putting this proxy in front of Home Assistant silently REMOVED permessage-deflate
+// from the browser leg. Measured on this fleet 2026-09-12, same request to both:
+//
+//     HA direct  :8123 -> extensions = permessage-deflate
+//     this proxy :8099 -> extensions = (none)
+//
+// The HA-facing socket further down already asks for it (search perMessageDeflate),
+// so only this side was ever missing it -- the asymmetry is the whole bug. Registry
+// and service payloads on this instance deflate ~10-12x, and the devices paying for
+// the uncompressed JSON are 1.2GHz tablets, which is precisely who this add-on
+// exists to help. This RESTORES what panels received before the proxy was
+// introduced rather than changing anything.
+//
+// NOTE FOR FUTURE EDITORS: this file contains a NUL byte in UNION_SCOPE above.
+// Do not rewrite it with awk/sed -- busybox awk turns that NUL into a newline and
+// silently produces an unterminated string literal. Edit it byte-wise.
+const wss = new WebSocketServer({ noServer: true, perMessageDeflate: true });
 server.on('upgrade', (req, socket, head) => {
   // A raw upgrade socket arrives with NO 'error' listener, and http-proxy only attaches one
   // once HA has answered 101 (see ws-incoming.js). Anything that errors in that window — an

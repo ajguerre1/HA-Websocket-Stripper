@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+**Websocket compression on the browser leg.** The `ws` library does not enable compression on the
+server side by default, so putting this proxy in front of Home Assistant silently removed
+`permessage-deflate` from the connection to the browser. The proxy now negotiates it, as Home
+Assistant does; a client that does not offer it is unaffected. Cherry-picked from upstream PR #14.
+
+`ha_ws_trim_proxy.mjs` now reports the same version as `config.yaml`.
+
 ## 0.3.0
 
 **Per-connection scoping, off by default** (`scope_per_connection`). The allowlist is the union of

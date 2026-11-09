@@ -1,9 +1,9 @@
 name: WebSocket Stripper
-version: "0.3.0"
-slug: websocket_stripper
+version: "0.3.1"
+slug: websocket_stripper_scoped
 stage: stable
 description: Serves your real HA dashboards but trims the entity websocket to only what each dashboard uses — fast kiosk loads, full fidelity.
-url: https://github.com/GabrielGoldsteinAnidea/HA-Websocket-Stripper
+url: https://github.com/ajguerre1/HA-Websocket-Stripper
 arch:
   - amd64
   - aarch64
@@ -43,14 +43,14 @@ options:
   # It only helps if each kiosk signs in as its OWN HA user. One shared user cannot be told
   # apart, and the websocket carries no other identity -- the dashboard is not in the request
   # path, because the ws is a separate connection from the page load.
-  scope_per_connection: false
+  scope_per_connection: true
   # user: the HA user's ID (Settings -> People -> the user -> the id in the URL), not the name.
   #   The id survives a rename; a name does not, and a scope that stops matching fails SILENTLY
   #   back to the union.
   # dashboards: a subset of `dashboards` above. Entries here are not added to the allowlist --
   #   list them in `dashboards` too, or they resolve to nothing.
   scope_by_user: []
-  port: 8099
+  port: 8100
   ha_base: ""
   allow_ws_url: ""
 schema:
