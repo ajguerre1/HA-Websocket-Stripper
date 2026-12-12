@@ -9,6 +9,8 @@ Assistant does; a client that does not offer it is unaffected. Cherry-picked fro
 
 `ha_ws_trim_proxy.mjs` now reports the same version as `config.yaml`.
 
+**New defaults.** The add-on listens on `8100` (it was `8099`), and `scope_per_connection` is on.
+
 ## 0.3.0
 
 **Per-connection scoping, off by default** (`scope_per_connection`). The allowlist is the union of

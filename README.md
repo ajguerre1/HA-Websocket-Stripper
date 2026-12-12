@@ -87,8 +87,8 @@ own.
    never_forward: []           # e.g. ["/_battery$/"]
    strip_entities: true
    ```
-3. Start it. Browse `http://<ha-host>:8099/<your-dashboard>`. Point your kiosk browser
-   there. To move it off `8099` (e.g. it collides with Zigbee2MQTT), set the `port` option
+3. Start it. Browse `http://<ha-host>:8100/<your-dashboard>`. Point your kiosk browser
+   there. To move it off `8100` (if another add-on uses it), set the `port` option
    — because the add-on runs `host_network: true`, the **Network** tab can't remap it.
 
 > **Tip — keep broad admin dashboards out of the `dashboards` list.** The allowlist is the

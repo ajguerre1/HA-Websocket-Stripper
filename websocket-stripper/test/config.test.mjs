@@ -1,5 +1,6 @@
 // Guards the add-on config's port handling: single source of truth (the `port` option),
-// no inert `ports:` Docker mapping, and all three version stamps kept in sync.
+// no inert `ports:` Docker mapping, the add-on's intended defaults (port 8100, scoping on),
+// and all three version stamps kept in sync.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,8 +17,13 @@ test('config.yaml has no top-level ports: / ports_description: block (inert unde
 });
 
 test('config.yaml exposes the port option in both options and schema', () => {
-  assert.match(cfg, /^\s{2}port:\s*8099\s*$/m, 'options.port default present');
+  assert.match(cfg, /^\s{2}port:\s*8100\s*$/m, 'options.port default present');
   assert.match(cfg, /^\s{2}port:\s*"int\(1,65535\)\?"\s*$/m, 'schema.port present');
+});
+
+test('per-connection scoping is on by default in the add-on', () => {
+  // The proxy's own fallback, with no option set (a dev run), is off: proxy.scoping.test.mjs.
+  assert.match(cfg, /^\s{2}scope_per_connection:\s*true\s*$/m, 'options.scope_per_connection default');
 });
 
 test('host_network stays on (trusted-network kiosk login depends on it)', () => {
