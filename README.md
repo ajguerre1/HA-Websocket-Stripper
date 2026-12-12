@@ -210,8 +210,8 @@ Set `STRIP_ENTITIES=0` to passthrough untrimmed for an A/B load comparison.
   entities in `always_forward` and open an issue.
 - A **local** add-on bakes the code into its image at build time, so updates need a
   **Rebuild**, not a Restart.
-- See `CLAUDE.md` for architecture/decisions and `websocket-stripper/DOCS.md` for option
-  details.
+- See [`docs/architecture.md`](docs/architecture.md) for architecture/decisions and
+  `websocket-stripper/DOCS.md` for option details.
 
 ## Support
 

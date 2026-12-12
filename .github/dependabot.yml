@@ -1,0 +1,22 @@
+# v3.0 Dependabot. Goes in .github/dependabot.yml (not in projects that use Renovate).
+# Lockfile-only updates are routine and merge on green; a manifest change is critical-lane.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/websocket-stripper"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: "docker"
+    directory: "/websocket-stripper"
+    schedule:
+      interval: "weekly"

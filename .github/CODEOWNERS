@@ -1,1 +1,34 @@
-* @ajguerre1
+# v3.0 critical lane (AGENTIC_SDLC.md §3). Goes in .github/CODEOWNERS.
+# GitHub reads this file from the PR's base branch, so a PR can't remove its own owner.
+# A PR that touches a path listed here merges only after ajguerre1 approves it.
+
+# Every repo
+/.github/            @ajguerre1
+/.claude/            @ajguerre1
+/.githooks/          @ajguerre1
+/AGENTS.md           @ajguerre1
+/CLAUDE.md           @ajguerre1
+/.mcp.json           @ajguerre1
+/.gitleaks.toml      @ajguerre1
+/.gitleaksignore     @ajguerre1
+/.gitattributes      @ajguerre1
+/.gitignore          @ajguerre1
+# Dependency manifests
+package.json         @ajguerre1
+pyproject.toml       @ajguerre1
+requirements*.txt    @ajguerre1
+# What gate runs: package.json's test script (above) and the Dockerfile's Node major (below)
+
+# This project: the proxy between every dashboard and Home Assistant, what it lets through,
+# what ships and publishes an update, and the guards with the mock and fixtures they run on
+/websocket-stripper/ha_ws_trim_proxy.mjs               @ajguerre1
+/websocket-stripper/lovelace_extract.mjs               @ajguerre1
+/websocket-stripper/config.yaml                        @ajguerre1
+/websocket-stripper/Dockerfile                         @ajguerre1
+/repository.yaml                                       @ajguerre1
+/websocket-stripper/test/mock-ha.mjs                   @ajguerre1
+/websocket-stripper/test/fixtures.mjs                  @ajguerre1
+/websocket-stripper/test/proxy.test.mjs                @ajguerre1
+/websocket-stripper/test/proxy.scoping.test.mjs        @ajguerre1
+/websocket-stripper/test/proxy.filters.test.mjs        @ajguerre1
+/websocket-stripper/test/config.test.mjs               @ajguerre1
