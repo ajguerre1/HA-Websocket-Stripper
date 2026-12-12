@@ -2,16 +2,16 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Edit(./.env)",
-      "Edit(./.env.*)",
-      "Read(./**/secrets.local.*)",
-      "Edit(./**/secrets.local.*)",
-      "Read(./*.local.json)",
-      "Edit(./*.local.json)",
-      "Read(./websocket-stripper/**/*.local.json)",
-      "Edit(./websocket-stripper/**/*.local.json)"
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/.envrc)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Edit(**/.envrc)",
+      "Read(**/secrets.local.*)",
+      "Edit(**/secrets.local.*)",
+      "Read(**/*.local.json)",
+      "Edit(**/*.local.json)"
     ]
   }
 }
