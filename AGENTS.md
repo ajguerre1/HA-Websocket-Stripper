@@ -26,12 +26,12 @@ There's no lint, typecheck or build step. CI runs the tests on the Node major th
 - **Routine** is everything else: it merges when CI passes.
 - **The agent rule.** Code that acts on a live system, moves money, handles credentials, deletes data or deploys goes under a critical path. Otherwise, add its path to CODEOWNERS in the same PR.
 
-This project's critical paths, all in `websocket-stripper/` except `repository.yaml`:
-- `ha_ws_trim_proxy.mjs`: it sits between every dashboard and Home Assistant. It relays the auth exchange, reads the browser's token to scope a connection, rewrites the `X-Forwarded-For` that trusted-network login relies on, and decides what each connection receives.
-- `lovelace_extract.mjs`: it decides which entities are allowed through.
-- `config.yaml`: the port, the permissions (`host_network`, `homeassistant_api`, `hassio_api`), the options and their defaults, and `version`, which publishes an update.
-- `Dockerfile` and `repository.yaml`: what ships, and the repository Home Assistant installs it from.
-- The guards, and what they run on: `test/mock-ha.mjs` and `test/fixtures.mjs`; `test/proxy.test.mjs` (an empty allowlist is never forwarded, trimming, `X-Forwarded-For`), `test/proxy.scoping.test.mjs` (a scope narrows, and falls back to the union, never to nothing), `test/proxy.filters.test.mjs` (the `X-Forwarded-For` chain, decoys stay out) and `test/config.test.mjs` (`host_network`, the defaults, the versions in step).
+This project's critical paths:
+- `websocket-stripper/ha_ws_trim_proxy.mjs`: it sits between every dashboard and Home Assistant. It relays the auth exchange, reads the browser's token to scope a connection, rewrites the `X-Forwarded-For` that trusted-network login relies on, and decides what each connection receives.
+- `websocket-stripper/lovelace_extract.mjs`: it decides which entities are allowed through.
+- What the Supervisor reads, wherever it sits in the repo: `config.yaml`, `config.yml` and `config.json` (today `websocket-stripper/config.yaml`: the port, the permissions `host_network`, `homeassistant_api` and `hassio_api`, the options and their defaults, and `version`, which publishes an update); `Dockerfile*`, since it builds from `Dockerfile.<arch>` before `Dockerfile`; `build.yaml`, `build.yml`, `build.json` and `apparmor.txt`; and `repository.yaml`, `repository.yml` and `repository.json`, the repository Home Assistant installs from.
+- `.npmrc`, anywhere: npm reads it in the directory it runs in, and a `node-options` line there preloads code into every `npm test`.
+- `websocket-stripper/test/`, the guards and what they run on: `mock-ha.mjs` and `fixtures.mjs`; `proxy.test.mjs` (an empty allowlist is never forwarded, trimming, `X-Forwarded-For`), `proxy.scoping.test.mjs` (a scope narrows, and falls back to the union, never to nothing), `proxy.filters.test.mjs` (the `X-Forwarded-For` chain, decoys stay out), `config.test.mjs` (`host_network`, the defaults, the versions in step), and the `extract.*.test.mjs` tests (exclude wins, a name filter never becomes the whole instance, group members with no state stay out).
 
 ## Workflow (guide §4)
 

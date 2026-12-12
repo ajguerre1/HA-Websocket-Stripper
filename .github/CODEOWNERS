@@ -17,18 +17,33 @@
 package.json         @ajguerre1
 pyproject.toml       @ajguerre1
 requirements*.txt    @ajguerre1
-# What gate runs: package.json's test script (above) and the Dockerfile's Node major (below)
+# What gate runs: package.json's test script (above), .npmrc and the Dockerfile's Node major (below).
+# npm reads an .npmrc in the directory it runs in: a `node-options=--import ./x.mjs` line there
+# preloads code into every `npm test` and can make a failing assertion pass. Unanchored, so a
+# new one anywhere is critical.
+.npmrc               @ajguerre1
 
-# This project: the proxy between every dashboard and Home Assistant, what it lets through,
-# what ships and publishes an update, and the guards with the mock and fixtures they run on
+# This project: the proxy between every dashboard and Home Assistant, and what it lets through
 /websocket-stripper/ha_ws_trim_proxy.mjs               @ajguerre1
 /websocket-stripper/lovelace_extract.mjs               @ajguerre1
-/websocket-stripper/config.yaml                        @ajguerre1
-/websocket-stripper/Dockerfile                         @ajguerre1
-/repository.yaml                                       @ajguerre1
-/websocket-stripper/test/mock-ha.mjs                   @ajguerre1
-/websocket-stripper/test/fixtures.mjs                  @ajguerre1
-/websocket-stripper/test/proxy.test.mjs                @ajguerre1
-/websocket-stripper/test/proxy.scoping.test.mjs        @ajguerre1
-/websocket-stripper/test/proxy.filters.test.mjs        @ajguerre1
-/websocket-stripper/test/config.test.mjs               @ajguerre1
+# What the Supervisor reads to build and publish an add-on. Unanchored: it finds an add-on's
+# config.{yaml,yml,json} anywhere in the repo (that file's `version` publishes an update), and
+# builds from Dockerfile.<arch> before Dockerfile, with build.* and apparmor.txt beside them.
+# The repository file makes this repo an add-on repository.
+config.yaml                                            @ajguerre1
+config.yml                                             @ajguerre1
+config.json                                            @ajguerre1
+Dockerfile*                                            @ajguerre1
+build.yaml                                             @ajguerre1
+build.yml                                              @ajguerre1
+build.json                                             @ajguerre1
+apparmor.txt                                           @ajguerre1
+repository.yaml                                        @ajguerre1
+repository.yml                                         @ajguerre1
+repository.json                                        @ajguerre1
+# The guards and what they run on, as one directory: the mock HA and the fixtures; the proxy
+# tests (an empty allowlist is never forwarded, scoping, X-Forwarded-For, decoys); config.test.mjs
+# (host_network, the defaults, the versions in step); and the extract.*.test.mjs tests, the only
+# proof that exclude wins, that a name filter never becomes the whole instance, and that group
+# members with no state stay out
+/websocket-stripper/test/                              @ajguerre1
