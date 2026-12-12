@@ -10,6 +10,11 @@ Assistant does; a client that does not offer it is unaffected. Cherry-picked fro
 `ha_ws_trim_proxy.mjs` now reports the same version as `config.yaml`.
 
 **New defaults.** The add-on listens on `8100` (it was `8099`), and `scope_per_connection` is on.
+An update keeps the options an install has saved: a new default applies only to an option it never
+saved. So an install whose saved options hold `scope_per_connection: false` keeps scoping off after
+this update, and one that saved `port: 8099` keeps that port. Check both on the add-on's
+Configuration tab. With scoping on, the log shows a `per-connection scoping ON` line once the
+allowlist is built.
 
 ## 0.3.0
 

@@ -146,6 +146,12 @@ falling back to nothing would relay the entire firehose. It does mean a misconfi
 silent, so **check the log**: a scoped connection prints `scoped connection: user 3f2a… ->
 kitchen-kiosk (148 entities, union is 535)`, and a scope naming an unserved dashboard warns at boot.
 
+**Updating from 0.3.0 or earlier.** Scoping is on by default since 0.3.1, but an update keeps the
+options an install has saved, and a new default applies only to an option it never saved. An
+install whose saved options hold `scope_per_connection: false` keeps scoping off after the update.
+Check the option on the add-on's Configuration tab. With scoping on, the log shows a
+`per-connection scoping ON` line once the allowlist is built; with it off, there is no such line.
+
 **A side effect worth knowing about.** When the allowlist grows, open connections are dropped so the
 frontend reconnects and picks up the new entities. Under a union, *any* growth is growth for
 everyone — so a registry event anywhere recycles every kiosk at once. On the fleet above that was 8
