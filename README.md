@@ -87,8 +87,8 @@ own.
    never_forward: []           # e.g. ["/_battery$/"]
    strip_entities: true
    ```
-3. Start it. Browse `http://<ha-host>:8099/<your-dashboard>`. Point your kiosk browser
-   there. To move it off `8099` (e.g. it collides with Zigbee2MQTT), set the `port` option
+3. Start it. Browse `http://<ha-host>:8100/<your-dashboard>`. Point your kiosk browser
+   there. To move it off `8100` (if another add-on uses it), set the `port` option
    — because the add-on runs `host_network: true`, the **Network** tab can't remap it.
 
 > **Tip — keep broad admin dashboards out of the `dashboards` list.** The allowlist is the
@@ -210,8 +210,8 @@ Set `STRIP_ENTITIES=0` to passthrough untrimmed for an A/B load comparison.
   entities in `always_forward` and open an issue.
 - A **local** add-on bakes the code into its image at build time, so updates need a
   **Rebuild**, not a Restart.
-- See `CLAUDE.md` for architecture/decisions and `websocket-stripper/DOCS.md` for option
-  details.
+- See [`docs/architecture.md`](docs/architecture.md) for architecture/decisions and
+  `websocket-stripper/DOCS.md` for option details.
 
 ## Support
 

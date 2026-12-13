@@ -1,5 +1,6 @@
 // Guards the add-on config's port handling: single source of truth (the `port` option),
-// no inert `ports:` Docker mapping, and all three version stamps kept in sync.
+// no inert `ports:` Docker mapping, the add-on's intended defaults (port 8100, scoping on),
+// and every version stamp kept in sync (config.yaml, package.json, package-lock.json, VERSION).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,19 +17,28 @@ test('config.yaml has no top-level ports: / ports_description: block (inert unde
 });
 
 test('config.yaml exposes the port option in both options and schema', () => {
-  assert.match(cfg, /^\s{2}port:\s*8099\s*$/m, 'options.port default present');
+  assert.match(cfg, /^\s{2}port:\s*8100\s*$/m, 'options.port default present');
   assert.match(cfg, /^\s{2}port:\s*"int\(1,65535\)\?"\s*$/m, 'schema.port present');
+});
+
+test('per-connection scoping is on by default in the add-on', () => {
+  // The proxy's own fallback, with no option set (a dev run), is off: proxy.scoping.test.mjs.
+  assert.match(cfg, /^\s{2}scope_per_connection:\s*true\s*$/m, 'options.scope_per_connection default');
 });
 
 test('host_network stays on (trusted-network kiosk login depends on it)', () => {
   assert.match(cfg, /^host_network:\s*true\s*$/m);
 });
 
-test('version is in sync across config.yaml, package.json, and the proxy VERSION const', () => {
+test('version is in sync across config.yaml, package.json, package-lock.json, and the proxy VERSION const', () => {
   const cfgV = cfg.match(/^version:\s*"([^"]+)"/m)?.[1];
   const pkgV = JSON.parse(read('package.json')).version;
+  const lock = JSON.parse(read('package-lock.json'));
   const srcV = read('ha_ws_trim_proxy.mjs').match(/const VERSION = '([^']+)'/)?.[1];
   assert.ok(cfgV, 'config.yaml version found');
   assert.equal(pkgV, cfgV, 'package.json matches config.yaml');
+  // npm ci accepts a lockfile whose version differs from package.json's, so only this catches it.
+  assert.equal(lock.version, cfgV, 'package-lock.json version matches config.yaml');
+  assert.equal(lock.packages?.['']?.version, cfgV, 'package-lock.json packages[""].version matches config.yaml');
   assert.equal(srcV, cfgV, 'VERSION const matches config.yaml');
 });

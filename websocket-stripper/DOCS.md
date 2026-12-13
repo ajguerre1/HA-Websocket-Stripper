@@ -12,9 +12,9 @@ uses, so kiosk/wall-panel pages load fast on large instances — with no loss of
 | `always_forward` | list | Entities to forward even if no listed dashboard uses them. Each item is a literal `entity_id` or a `/regex/` (matched against all entities). |
 | `never_forward` | list | Entities to never forward. Applied last — **wins** over `always_forward` and dashboard detection. Literal or `/regex/`. |
 | `strip_entities` | bool | `true` (default) strips the websocket to the allowlist. `false` = full passthrough (for A/B comparison). |
-| `scope_per_connection` | bool | `false` (default). When `true`, a connection receives only the dashboards mapped to the HA user it signed in as, instead of the union of all of them. See [Per-connection scoping](#per-connection-scoping). |
+| `scope_per_connection` | bool | `true` (default): a connection receives only the dashboards mapped to the HA user it signed in as, instead of the union of all of them; a user with no mapping still gets the union. `false` gives every connection the union. See [Per-connection scoping](#per-connection-scoping). |
 | `scope_by_user` | list of `{user, dashboards}` | The map `scope_per_connection` reads. `user` is the HA user's **id**; `dashboards` is a subset of `dashboards` above. |
-| `port` | int | Port the add-on listens on (default `8099`). Because it runs with `host_network: true`, this option is how you move it off `8099` — the **Network** tab can't remap a host-network port. Change it if `8099` collides with another add-on (e.g. Zigbee2MQTT). |
+| `port` | int | Port the add-on listens on (default `8100`; `8099` before 0.3.1). Because it runs with `host_network: true`, this option is how you move it off `8100` — the **Network** tab can't remap a host-network port. Change it if `8100` collides with another add-on. |
 | `ha_base` | string | Optional. Override the Home Assistant base URL the add-on proxies to (default `http://homeassistant:8123`). Set this if `host_network` is on and the internal `homeassistant` hostname doesn't resolve — e.g. `http://192.168.4.2:8123`. |
 | `allow_ws_url` | string | Optional. Override the websocket URL used once at startup to precompute the allowlist (default `ws://supervisor/core/websocket`). Set if `supervisor` doesn't resolve under `host_network` — e.g. `ws://192.168.4.2:8123/api/websocket` (also requires a token via `ALLOW_TOKEN`). |
 
@@ -38,12 +38,12 @@ backslashes must be escaped (`"\\."`).
 
 ## Usage
 
-After starting, browse to `http://<ha-host>:8099/<dashboard-url-path>`, e.g.
-`http://homeassistant.local:8099/fridge-status`. Point your kiosk browser at that URL.
+After starting, browse to `http://<ha-host>:8100/<dashboard-url-path>`, e.g.
+`http://homeassistant.local:8100/kitchen-panel`. Point your kiosk browser at that URL.
 
 > **Port:** because this add-on runs with `host_network: true` (see the tradeoff below),
-> it binds directly on the host and the **Network** tab cannot remap it. If `8099` collides
-> with another add-on (e.g. Zigbee2MQTT), set the `port` option instead.
+> it binds directly on the host and the **Network** tab cannot remap it. If `8100` collides
+> with another add-on, set the `port` option instead.
 
 The first visit prompts a normal HA login (it's a different origin); after that it's your
 real dashboard.
@@ -88,8 +88,8 @@ real IP never reaches HA and `trusted_networks` can't match it.
 
 **What it costs.**
 
-- **The port is rigid.** It binds `:8099` on the host directly; the **Network** tab can't
-  remap it, so a clash with another add-on on `8099` can't be fixed there (see #6 above).
+- **The port is rigid.** It binds `:8100` on the host directly; the **Network** tab can't
+  remap it, so a clash with another add-on on `8100` can't be fixed there (see #6 above).
 - **Internal DNS can break.** The `homeassistant` and `supervisor` hostnames may not
   resolve in host-network mode. If startup fails, pin them to IPs with the `ha_base` and
   `allow_ws_url` options (e.g. `ha_base: http://192.168.4.2:8123`).
@@ -145,6 +145,12 @@ in `dashboards`. That is deliberate — an *empty* allowlist means "no filter" t
 falling back to nothing would relay the entire firehose. It does mean a misconfigured scope is
 silent, so **check the log**: a scoped connection prints `scoped connection: user 3f2a… ->
 kitchen-kiosk (148 entities, union is 535)`, and a scope naming an unserved dashboard warns at boot.
+
+**Updating from 0.3.0 or earlier.** Scoping is on by default since 0.3.1, but an update keeps the
+options an install has saved, and a new default applies only to an option it never saved. An
+install whose saved options hold `scope_per_connection: false` keeps scoping off after the update.
+Check the option on the add-on's Configuration tab. With scoping on, the log shows a
+`per-connection scoping ON` line once the allowlist is built; with it off, there is no such line.
 
 **A side effect worth knowing about.** When the allowlist grows, open connections are dropped so the
 frontend reconnects and picks up the new entities. Under a union, *any* growth is growth for

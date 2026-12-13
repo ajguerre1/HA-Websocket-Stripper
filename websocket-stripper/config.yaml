@@ -12,7 +12,7 @@ init: false
 # host_network: lets the add-on see the REAL browser IP (not the Docker gateway
 # 172.30.32.1), so HA's trusted_networks auth provider can match the kiosk's LAN IP
 # via X-Forwarded-For. With a mapped port the client IP is rewritten by Docker before
-# the proxy sees it, breaking trusted login. Trade-off: the add-on binds :8099 directly
+# the proxy sees it, breaking trusted login. Trade-off: the add-on binds :8100 directly
 # on the host, and the internal `homeassistant`/`supervisor` DNS names may not resolve —
 # use the ha_base / allow_ws_url options below to pin them to IPs if startup fails.
 host_network: true
@@ -21,7 +21,7 @@ homeassistant_api: true
 hassio_api: true
 # No `ports:` mapping: with host_network the add-on binds the host port directly, so a
 # Docker port map is inert. The single source of truth for the listen port is the `port`
-# option below (default 8099). Reach the add-on at http://<host>:<port>.
+# option below (default 8100). Reach the add-on at http://<host>:<port>.
 options:
   # Empty on purpose. This used to default to the author's own dashboards, which on anyone
   # else's instance resolve to nothing — and an empty allowlist is not a harmless no-op: HA
@@ -32,13 +32,14 @@ options:
   always_forward: []
   never_forward: []
   strip_entities: true
-  # PER-CONNECTION SCOPING. Off by default, so an existing install behaves exactly as before.
+  # PER-CONNECTION SCOPING. On by default. Until `scope_by_user` maps a user, every connection
+  # still gets the union.
   #
   # With `dashboards` holding more than one kiosk, the allowlist is their UNION and every
   # connection gets all of it -- so adding a dashboard grows what every OTHER kiosk receives.
   # On a 50-dashboard fleet that is a panel holding 535 entities where its own dashboard needs
-  # 148. Turn this on and each connection gets only the dashboards mapped to the HA user it
-  # authenticated as; anything unrecognised falls back to the union, i.e. to today's behaviour.
+  # 148. With this on, each connection gets only the dashboards mapped to the HA user it
+  # authenticated as; anything unrecognised falls back to the union.
   #
   # It only helps if each kiosk signs in as its OWN HA user. One shared user cannot be told
   # apart, and the websocket carries no other identity -- the dashboard is not in the request

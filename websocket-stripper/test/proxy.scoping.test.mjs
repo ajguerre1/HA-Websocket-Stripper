@@ -83,13 +83,13 @@ async function seenBy(port, token) {
   return new Set(res.result.map((s) => s.entity_id));
 }
 
-describe('per-connection scoping is off by default', () => {
+describe('per-connection scoping is off when the switch is absent', () => {
   let mock, proxy, port;
   before(async () => {
     mock = await startMockHa({ configs: CONFIGS, users: USERS });
     port = await getFreePort();
-    // The map is present but the switch is not, which is the upgrade case: an install that
-    // gains the option must behave exactly as it did before anyone turns it on.
+    // The map is present but the switch is not, as in a dev run.
+    // The add-on itself ships with the switch on (config.yaml; config.test.mjs checks it).
     proxy = spawnProxy({ mock, port, extraEnv: { SCOPE_BY_USER: SCOPES } });
     await proxy.waitForLog(/union allowlist for/);
   });
@@ -98,7 +98,7 @@ describe('per-connection scoping is off by default', () => {
   it('a mapped user still receives the union', async () => {
     const seen = await seenBy(port, 'tok-a');
     assert.ok(seen.has('light.living_room'), 'own dashboard');
-    assert.ok(seen.has('light.kitchen'), 'the OTHER dashboard too — this is the old behaviour');
+    assert.ok(seen.has('light.kitchen'), 'the OTHER dashboard too — the union');
   });
 });
 
