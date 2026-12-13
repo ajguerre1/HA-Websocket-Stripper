@@ -7,7 +7,8 @@ How this project reaches its users (agentic SDLC v3.0, guide §7). Written at ad
 - **Change window:** none.
 - **Release gate:** none. Alvaro decides each release and tags it; agents do neither.
 - **Tags:** `vYYYY.MM.N`, the Nth release of that month, from the add-on's next release on. `config.yaml`'s `version` is the tag without its `v`, and `package.json`, `package-lock.json` and `VERSION` in `ha_ws_trim_proxy.mjs` match it (`test/config.test.mjs` checks). The earlier tags, `v0.0.1` to `v0.2.3`, stay (0.3.0 and 0.3.1 have none), and `2026.12.1` reads as newer than `0.3.1`.
-- **Monitoring:** open. §7 asks for a health check that alerts a channel named here; nothing checks the add-on while it runs yet. Alvaro is deciding the check and the channel in [#2](https://github.com/ajguerre1/HA-Websocket-Stripper/issues/2).
+- **Monitoring:** since 2026-12-13, an automation on Alvaro's Home Assistant, kept in his private home-assistant repo, watches the Supervisor's `Running` sensor for this add-on ([#2](https://github.com/ajguerre1/HA-Websocket-Stripper/issues/2)). When the add-on has been stopped for 5 minutes it alerts, and when it runs again after such a stop it says so; shorter stops (an update, a restart, the watchdog) stay quiet. It can't see a proxy that runs but stops answering: the add-on's log shows that.
+- **Alert channel:** a push to Alvaro's phone and a Home Assistant notification.
 
 ## Release
 
