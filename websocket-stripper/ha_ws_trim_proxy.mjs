@@ -529,7 +529,91 @@ function startController() {
 // ---- HTTP passthrough to HA ----
 // xfwd:true adds X-Forwarded-For/Proto/Host so HA's trusted_networks auth provider
 // sees the real browser IP (needs http.use_x_forwarded_for + trusted_proxies on HA side).
-const proxy = httpProxy.createProxyServer({ target: HA_BASE, changeOrigin: true, ws: false, autoRewrite: true, xfwd: true });
+// autoRewrite is deliberately OFF: it rewrites a redirect's HOST but never its SCHEME, which
+// is an infinite redirect loop behind TLS termination (see rewriteLocation below). We do the
+// whole job in a proxyRes handler instead — same condition, plus scheme and query params.
+const proxy = httpProxy.createProxyServer({ target: HA_BASE, changeOrigin: true, ws: false, xfwd: true });
+
+// The origin as the BROWSER sees it, which is not necessarily the one we were reached on.
+// Note xfwd APPENDS our own hop to x-forwarded-proto (so Caddy's "https" becomes
+// "https,http"), hence first-entry-wins. x-forwarded-host is not appended, so it keeps the
+// outermost value. With no upstream proxy this yields exactly our own scheme/host.
+function clientOrigin(req) {
+  const first = (v) => String(v || '').split(',')[0].trim();
+  return {
+    proto: first(req.headers['x-forwarded-proto']) || 'http',
+    host: first(req.headers['x-forwarded-host']) || req.headers.host || '',
+  };
+}
+
+const TARGET_HOST = (() => { try { return new URL(HA_BASE).host; } catch { return ''; } })();
+
+// Set scheme + authority on a URL. Deliberately NOT `url.host = host`: the WHATWG host setter
+// keeps the existing port when the value it's given has none, so rewriting HA's
+// `http://192.0.2.5:8123/...` to a port-less public host left `https://example.org:8123/...`.
+// hostname/port must be set separately. The `]` check keeps IPv6 literals (`[::1]:8123`) intact.
+function setOrigin(url, proto, host) {
+  const i = host.lastIndexOf(':');
+  const hasPort = i > host.lastIndexOf(']');
+  url.protocol = `${proto}:`;
+  url.hostname = hasPort ? host.slice(0, i) : host;
+  url.port = hasPort ? host.slice(i + 1) : '';
+}
+
+// Point a redirect back at the origin the browser actually used.
+//
+// `changeOrigin` makes HA see the request as arriving at HA_BASE, so its absolute redirects
+// come back naming HA's own address. http-proxy's `autoRewrite` fixed the host but left the
+// scheme alone, so behind an HTTPS terminator the browser was sent from
+// `https://ha.example.org/...` to `http://ha.example.org/...`; the edge proxy bounced it
+// straight back to HTTPS, HA reissued the same redirect, and the page never loaded —
+// `.../:8123./:8123./:8123./...` (issue #9).
+//
+// Query params matter just as much: HA's auth flow carries absolute URLs in `redirect_uri`,
+// and autoRewrite never touched those, so login bounced the browser to HA's internal address
+// — unreachable from outside the LAN.
+function rewriteLocation(raw, proto, host, targetHost = TARGET_HOST, reqPath = '/') {
+  if (!raw || !host) return raw;
+  // Resolve against the URL the browser asked for, not just its origin, so a path-relative
+  // Location (`callback?x=1`) keeps the directory it is relative to. Only an origin-form
+  // request path is used: a `//host/...` request target must not become the base.
+  const path = typeof reqPath === 'string' && reqPath.startsWith('/') && !reqPath.startsWith('//') ? reqPath : '/';
+  let u;
+  try { u = new URL(raw, new URL(path, `${proto}://${host}`)); } catch { return raw; }
+  const before = u.href;
+  // Rewrite when it points at HA itself, or already at the browser's host but on the wrong
+  // scheme. Anything genuinely third-party is left alone.
+  if (u.host === targetHost || u.host === host) setOrigin(u, proto, host);
+  for (const key of ['redirect_uri', 'hass_url']) {
+    const v = u.searchParams.get(key);
+    if (!v) continue;
+    try {
+      const q = new URL(v);
+      if (q.host === targetHost || q.host === host) {
+        setOrigin(q, proto, host);
+        // set() re-encodes the whole query, so only when the value really changes.
+        if (q.toString() !== v) u.searchParams.set(key, q.toString());
+      }
+    } catch { /* not an absolute URL — leave it */ }
+  }
+  // Nothing to point back at the browser: hand HA's Location back exactly as it was sent.
+  // Rebuilding it would change what a relative one resolves to, and would make a
+  // protocol-relative third-party one (`//other.example/cb`) same-origin.
+  if (u.href === before) return raw;
+  // Absolute or protocol-relative: written in full. Relative: stays relative, as a path.
+  return /^([a-z][a-z0-9+.-]*:)?\/\//i.test(raw) ? u.toString() : u.pathname + u.search + u.hash;
+}
+
+proxy.on('proxyRes', (proxyRes, req) => {
+  const loc = proxyRes.headers.location;
+  if (!loc || proxyRes.statusCode < 300 || proxyRes.statusCode >= 400) return;
+  const { proto, host } = clientOrigin(req);
+  const next = rewriteLocation(loc, proto, host, TARGET_HOST, req.url);
+  if (next !== loc) {
+    logThrottled(`redirect:${proto}:${host}`, `rewrote redirect for ${proto}://${host}: ${loc} -> ${next}`);
+    proxyRes.headers.location = next;
+  }
+});
 // Node reports dual-stack client IPs as IPv4-mapped IPv6 (e.g. ::ffff:192.168.5.247).
 // HA's trusted_networks auth provider matches plain IPv4 subnets, and a mapped address
 // won't match an IPv4 network — so normalize X-Forwarded-For to bare IPv4, or
@@ -698,6 +782,14 @@ function bridge(browserWs) {
   const haWs = new WebSocket(HA_WS, { perMessageDeflate: true, maxPayload: 0 });
   const getStatesIds = new Set();
   const subEntityIds = new Set();   // subscribe_entities subs we injected the allowlist into
+  // subscribe_events subscriptions that deliver state_changed. These bypass the allowlist
+  // entirely: the egress filter below only ever matched subscribe_entities, so a client using
+  // the older subscribe_events path receives EVERY state change on the instance — the whole
+  // firehose, through the add-on built to prevent it.
+  const stateChangedSubs = new Set();
+  // No event_type means "every event", which includes state_changed.
+  const deliversStateChanged = (m) => m.type === 'subscribe_events'
+    && (!m.event_type || m.event_type === 'state_changed');
   const queue = []; let haOpen = false;
   const toHA = (s) => { if (haOpen) haWs.send(s); else queue.push(s); };
 
@@ -712,12 +804,16 @@ function bridge(browserWs) {
   const held = [];
   let holdTimer = null;
 
-  // Only these two need the scope. But holding ONE message means holding EVERY message after
-  // it: HA requires ids to increase, so releasing a held frame after a later one has already
-  // gone through would make HA reject the held one with `id_reuse` — the frontend would see its
-  // own `get_states` fail for no visible reason. The hold is a barrier, not a filter.
+  // Only these three need the scope. A state_changed subscription is filtered per event against
+  // `allow`, but until the scope is known `allow` is the union, so letting it through early
+  // would hand a scoped kiosk every dashboard's state changes in the meantime. Holding ONE
+  // message means holding EVERY message after it: HA requires ids to increase, so releasing a
+  // held frame after a later one has already gone through would make HA reject the held one
+  // with `id_reuse` — the frontend would see its own `get_states` fail for no visible reason.
+  // The hold is a barrier, not a filter.
   const needsScope = (m) => !!m && (m.type === 'get_states'
-    || (m.type === 'subscribe_entities' && !m.entity_ids));
+    || (m.type === 'subscribe_entities' && !m.entity_ids)
+    || deliversStateChanged(m));
 
   function onUser(userId) {
     if (scopeSettled) return;
@@ -736,6 +832,7 @@ function bridge(browserWs) {
     let s = raw.toString(); let m;
     try { m = JSON.parse(s); } catch { return toHA(s); }
     if (STRIP && m && m.type === 'get_states') getStatesIds.add(m.id);
+    if (STRIP && m && deliversStateChanged(m)) stateChangedSubs.add(m.id);
     if (STRIP && m && m.type === 'subscribe_entities' && !m.entity_ids) {
       // Belt-and-braces to the upgrade gate: an empty entity_ids is NOT "subscribe to
       // nothing", it's "no filter" (HA: `set(msg["entity_ids"]) or None`). Sending one would
@@ -748,7 +845,10 @@ function bridge(browserWs) {
       subEntityIds.add(m.id);              // remember it, to defensively re-filter its events
       s = JSON.stringify(m);
     }
-    if (m && m.type === 'unsubscribe_events' && m.subscription != null) subEntityIds.delete(m.subscription);
+    if (m && m.type === 'unsubscribe_events' && m.subscription != null) {
+      subEntityIds.delete(m.subscription);
+      stateChangedSubs.delete(m.subscription);
+    }
     toHA(s);
   }
 
@@ -773,15 +873,23 @@ function bridge(browserWs) {
     forwardBrowser(raw);
   });
 
-  haWs.on('message', (raw) => {
-    let s = raw.toString(); let m;
-    try { m = JSON.parse(s); } catch { return safeSend(s); }
-    if (STRIP && m && m.type === 'result' && getStatesIds.has(m.id) && Array.isArray(m.result)) {
+  // One message from HA, filtered for THIS connection, in place. Returns DROP to forward
+  // nothing, true when it changed the message, false when it left it alone.
+  const DROP = Symbol('drop');
+  function filterFromHA(m) {
+    if (!STRIP || !m || typeof m !== 'object') return false;
+    // subscribe_events("state_changed"): the older path, filtered against this connection's
+    // allowlist (its scope, not the union), one entity per event.
+    if (m.type === 'event' && stateChangedSubs.has(m.id)
+        && typeof m.event?.data?.entity_id === 'string' && !allow.has(m.event.data.entity_id)) {
+      return DROP;
+    }
+    if (m.type === 'result' && getStatesIds.has(m.id) && Array.isArray(m.result)) {
       const before = m.result.length;
       m.result = m.result.filter((e) => allow.has(e.entity_id));
       getStatesIds.delete(m.id);
-      s = JSON.stringify(m);
       log(`get_states trimmed ${before} -> ${m.result.length}`);
+      return true;
     }
     // Defensive egress filter (belt-and-suspenders): HA already trims to the injected
     // entity_ids, so this is normally a no-op. But if a future HA ever ignored that
@@ -789,7 +897,7 @@ function bridge(browserWs) {
     // the full firehose can never leak to the browser. Compressed format: a=added,
     // c=changed (both dicts keyed by entity_id), r=removed (list of entity_ids).
     // (Adapted from PR #1 / DragonHunter274's homeassistant-entity-filter-proxy.)
-    if (STRIP && m && m.type === 'event' && subEntityIds.has(m.id) && m.event) {
+    if (m.type === 'event' && subEntityIds.has(m.id) && m.event) {
       const ev = m.event; let changed = false;
       for (const k of ['a', 'c']) {
         if (ev[k]) for (const eid of Object.keys(ev[k])) {
@@ -801,9 +909,34 @@ function bridge(browserWs) {
         ev.r = ev.r.filter((eid) => allow.has(eid));
         if (ev.r.length !== before) changed = true;
       }
-      if (changed) s = JSON.stringify(m);
+      return changed;
     }
-    safeSend(s);
+    return false;
+  }
+
+  haWs.on('message', (raw) => {
+    let s = raw.toString(); let m;
+    try { m = JSON.parse(s); } catch { return safeSend(s); }
+
+    // Home Assistant BATCHES messages into a JSON array once the frontend asks it to coalesce.
+    // Every `m.type` check sees undefined on an array, so a batched frame used to fall through
+    // every filter untouched: a get_states result or a state_changed event, unfiltered. Each
+    // element now goes through the same filter as a single message.
+    if (Array.isArray(m)) {
+      const kept = []; let changed = false;
+      for (const x of m) {
+        const r = filterFromHA(x);
+        if (r === DROP) { changed = true; continue; }
+        if (r) changed = true;
+        kept.push(x);
+      }
+      if (!kept.length) return;                        // nothing survived: forward nothing
+      if (kept.length !== m.length) logThrottled('batch-trim', `batched frame trimmed ${m.length} -> ${kept.length} messages`);
+      return safeSend(changed ? JSON.stringify(kept) : s);
+    }
+    const r = filterFromHA(m);
+    if (r === DROP) return;
+    safeSend(r ? JSON.stringify(m) : s);
   });
 
   function safeSend(s) { try { if (browserWs.readyState === 1) browserWs.send(s); } catch {} }

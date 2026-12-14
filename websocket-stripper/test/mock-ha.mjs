@@ -84,6 +84,7 @@ export async function startMockHa({ configs = DEFAULT_CONFIGS, states = STATES, 
   function haProtocol(ws) {
     const conn = { ws, eventSubs: new Map(), entitySubIds: new Set() };
     state.conns.add(conn);
+    state.lastSocket = ws;      // so a test can push a raw batched frame at the proxy
     ws.on('close', () => state.conns.delete(conn));
     ws.send(JSON.stringify({ type: 'auth_required', ha_version: '2026.7.0' }));
     ws.on('message', (raw) => {
@@ -105,7 +106,13 @@ export async function startMockHa({ configs = DEFAULT_CONFIGS, states = STATES, 
         }
         conn.lastId = m.id;
       }
-      const ok = (result) => ws.send(JSON.stringify({ id: m.id, type: 'result', success: true, result }));
+      // The frontend asks HA to coalesce, and HA then sends this connection JSON arrays.
+      // Modelled so a test can prove the proxy filters inside a batched frame.
+      if (m.type === 'supported_features') conn.coalesce = !!m.features?.coalesce_messages;
+      const ok = (result) => {
+        const msg = { id: m.id, type: 'result', success: true, result };
+        ws.send(JSON.stringify(conn.coalesce ? [msg] : msg));
+      };
       if (m.type === 'auth/current_user') {
         if (!conn.user) return ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'unknown', message: 'no user' } }));
         if (currentUserDelayMs) return void setTimeout(() => ok(conn.user), currentUserDelayMs);
@@ -157,6 +164,8 @@ export async function startMockHa({ configs = DEFAULT_CONFIGS, states = STATES, 
     wsUrl: `ws://127.0.0.1:${port}/api/websocket`,
     state,
     lastSubscribeEntities: () => state.lastSubscribeEntities,
+    // Push a raw frame, used to emit a BATCHED array like Home Assistant really sends.
+    sendRaw: (str) => { try { state.lastSocket?.send(str); } catch {} },
     lastXFF: () => state.lastXFF,
     renderedTemplates: () => state.renderedTemplates,
     unsubscribed: () => state.unsubscribed,
@@ -174,6 +183,13 @@ export async function startMockHa({ configs = DEFAULT_CONFIGS, states = STATES, 
       for (const c of state.conns) {
         const id = c.eventSubs.get(event_type);
         if (id != null) c.ws.send(JSON.stringify({ id, type: 'event', event: { event_type, data } }));
+      }
+    },
+    // Fire several HA events as ONE batched frame (a JSON array), the way HA sends them.
+    fireEventBatch(event_type, dataList) {
+      for (const c of state.conns) {
+        const id = c.eventSubs.get(event_type);
+        if (id != null) c.ws.send(JSON.stringify(dataList.map((data) => ({ id, type: 'event', event: { event_type, data } }))));
       }
     },
     fireLovelaceUpdated(url_path) { this.fireEvent('lovelace_updated', { url_path }); },
