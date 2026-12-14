@@ -419,8 +419,12 @@ function expandAutoEntities(node, allStates, add, unsupported, ctx, overInclude)
   const excMatchers = exc.map((c) => makeMatcher(c, unsupported, ctx, 'exclude', overInclude));
   for (const cond of inc) {
     // A bare entity id is not a filter upstream either, but if it names a real-looking entity
-    // then forwarding it costs nothing and dropping it blanks a card.
-    if (typeof cond === 'string' && isEntityId(cond)) { add(cond); continue; }
+    // then forwarding it costs nothing and dropping it blanks a card. An exclude still wins over
+    // it, as over any include (this fork's check; upstream adds it unconditionally).
+    if (typeof cond === 'string' && isEntityId(cond)) {
+      if (!excMatchers.some((m) => m({ entity_id: cond, state: '', attributes: {} }))) add(cond);
+      continue;
+    }
     if (!isCond(cond, 'include')) continue;
     // An include entry can be an explicit entity rather than a filter.
     if (cond && isEntityId(cond.entity_id) && !String(cond.entity_id).includes('*')) {

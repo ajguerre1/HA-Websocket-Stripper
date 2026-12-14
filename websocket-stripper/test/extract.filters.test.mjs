@@ -201,6 +201,13 @@ describe('malformed auto-entities entries', () => {
     assert.deepEqual(go({ include: ['light.desk'] }).entities, ['light.desk']);
   });
 
+  // This fork's own case, not upstream's: exclude wins over include (extract.test.mjs), and a
+  // bare id is an include like any other.
+  test('a bare entity id in include still loses to an exclude', () => {
+    assert.deepEqual(go({ include: ['light.desk'], exclude: [{ entity_id: 'light.desk' }] }).entities, []);
+    assert.deepEqual(go({ include: ['light.desk'], exclude: [{ domain: 'light' }] }).entities, []);
+  });
+
   test('a number or a nested list is skipped rather than matching everything', () => {
     const got = go({ include: [42, ['light.desk']] });
     assert.deepEqual(got.entities, [], 'nothing it cannot read may widen the allowlist');
