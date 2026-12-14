@@ -129,7 +129,8 @@ export async function startMockHa({ configs = DEFAULT_CONFIGS, states = STATES, 
         case 'lovelace/dashboards/list':
           return ok(Object.keys(configs).map((url_path) => ({ id: url_path, url_path, title: url_path })));
         case 'subscribe_events':
-          conn.eventSubs.set(m.event_type, m.id);
+          // HA's default event_type is the match-all "*": none and "*" are one subscription.
+          conn.eventSubs.set(m.event_type || '*', m.id);
           return ok(null);
         case 'subscribe_entities':
           state.lastSubscribeEntities = m.entity_ids ?? null;
@@ -178,18 +179,22 @@ export async function startMockHa({ configs = DEFAULT_CONFIGS, states = STATES, 
         }
       }
     },
-    // Fire an HA event on every connection subscribed to it.
+    // Fire an HA event on every connection subscribed to it, a "*" subscription included, as in HA.
     fireEvent(event_type, data = {}) {
       for (const c of state.conns) {
-        const id = c.eventSubs.get(event_type);
-        if (id != null) c.ws.send(JSON.stringify({ id, type: 'event', event: { event_type, data } }));
+        for (const key of new Set([event_type, '*'])) {
+          const id = c.eventSubs.get(key);
+          if (id != null) c.ws.send(JSON.stringify({ id, type: 'event', event: { event_type, data } }));
+        }
       }
     },
     // Fire several HA events as ONE batched frame (a JSON array), the way HA sends them.
     fireEventBatch(event_type, dataList) {
       for (const c of state.conns) {
-        const id = c.eventSubs.get(event_type);
-        if (id != null) c.ws.send(JSON.stringify(dataList.map((data) => ({ id, type: 'event', event: { event_type, data } }))));
+        for (const key of new Set([event_type, '*'])) {
+          const id = c.eventSubs.get(key);
+          if (id != null) c.ws.send(JSON.stringify(dataList.map((data) => ({ id, type: 'event', event: { event_type, data } }))));
+        }
       }
     },
     fireLovelaceUpdated(url_path) { this.fireEvent('lovelace_updated', { url_path }); },

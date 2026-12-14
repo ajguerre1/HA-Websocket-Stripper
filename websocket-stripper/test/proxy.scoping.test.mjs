@@ -224,6 +224,52 @@ describe('per-connection scoping', () => {
     assert.ok(!seen.includes('light.kitchen'), 'dashboard B is in the union, not in this scope');
     assert.ok(!seen.includes('sensor.humidity'), 'nor inside a batched frame');
   });
+
+  // HA's default event_type is the match-all "*", so a subscription naming none, or "*",
+  // receives state_changed too, and is scoped like one that names it.
+  for (const [label, sub] of [['no event_type', {}], ['event_type "*"', { event_type: '*' }]]) {
+    it(`a catch-all subscribe_events (${label}) delivers only the scope`, async () => {
+      const c = haClient(`ws://127.0.0.1:${port}/api/websocket`, 'tok-a');
+      await c.authed;
+      const seen = collectStateChanged(c);
+      const res = await c.rpc({ type: 'subscribe_events', ...sub });
+      assert.ok(res.success !== false, `subscribe_events failed: ${JSON.stringify(res.error)}`);
+
+      mock.fireEvent('state_changed', { entity_id: 'light.living_room', new_state: {} });
+      mock.fireEvent('state_changed', { entity_id: 'light.kitchen', new_state: {} });
+      await delay(300);
+      c.close();
+
+      assert.ok(seen.includes('light.living_room'), 'its own dashboard still arrives');
+      assert.ok(!seen.includes('light.kitchen'), 'dashboard B is in the union, not in this scope');
+    });
+  }
+
+  // Only state_changed is filtered. A catch-all subscription carries other events that name
+  // an entity, such as automation_triggered; they aren't states, and the allowlist governs
+  // states only.
+  it('a catch-all subscribe_events still delivers events other than state_changed', async () => {
+    const c = haClient(`ws://127.0.0.1:${port}/api/websocket`, 'tok-a');
+    await c.authed;
+    const seen = collectStateChanged(c);
+    const triggered = [];
+    c.ws.on('message', (raw) => {
+      let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+      for (const x of Array.isArray(m) ? m : [m]) {
+        if (x?.type === 'event' && x.event?.event_type === 'automation_triggered') triggered.push(x.event.data.entity_id);
+      }
+    });
+    const res = await c.rpc({ type: 'subscribe_events' });
+    assert.ok(res.success !== false, `subscribe_events failed: ${JSON.stringify(res.error)}`);
+
+    mock.fireEvent('automation_triggered', { entity_id: 'automation.porch_motion', name: 'Porch motion' });
+    mock.fireEvent('state_changed', { entity_id: 'light.kitchen', new_state: {} });
+    await delay(300);
+    c.close();
+
+    assert.deepEqual(triggered, ['automation.porch_motion'], 'an event that is not a state change arrives');
+    assert.ok(!seen.includes('light.kitchen'), 'a state change outside the scope still does not');
+  });
 });
 
 describe('a scope that resolves to nothing falls back rather than emptying', () => {

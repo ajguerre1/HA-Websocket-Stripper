@@ -52,7 +52,7 @@ const HA_BASE = process.env.HA_BASE || OPT.ha_base || (inAddon ? 'http://homeass
 const HA_WS = HA_BASE.replace(/^http/, 'ws') + '/api/websocket';     // browser ws relay target
 // Port precedence: PORT env (dev) > `port` add-on option > 8099. Under host_network the
 // add-on binds this directly on the host, so the option is the only way to move it off
-// 8099 (the Network tab can't remap a host-network port) — see issue #6.
+// 8099 (the Network tab can't remap a host-network port) — see upstream issue 6.
 const PORT = parseInt(process.env.PORT || OPT.port || '8099', 10);
 const DASH_PATHS = toList(OPT.dashboards ?? (process.env.DASH_PATHS || process.env.DASH_PATH));
 // strip_entities: true (default) = inject the allowlist so HA streams only needed entities.
@@ -178,7 +178,7 @@ let ALLOW = new Set();
 // url_path -> that dashboard's own allowlist. Only consulted when SCOPING is on.
 let PER_DASH = new Map();
 // Every live browser <-> HA bridge, so a grown allowlist can reach already-open pages
-// (issue #7). Keyed by SCOPE — a url_path, or UNION_SCOPE for a connection on the union — so a
+// (upstream issue 7). Keyed by SCOPE — a url_path, or UNION_SCOPE for a connection on the union — so a
 // dashboard edit only recycles the connections it actually affects. See refreshOpenConnections().
 const UNION_SCOPE = ' union';        // cannot collide with a url_path
 const openBridges = new Map();            // scopeKey -> Set<closeFn>
@@ -206,12 +206,12 @@ function allowlistFor(cfg, states, registries, renderedTemplates) {
   let m;
   while ((m = re.exec(text))) if (real.has(m[0])) out.add(m[0]);
   // Finally pull in group members: a card can name only the group (or expand it client-side
-  // via `show_group_members`) while the members appear nowhere in the config text (issue #4).
+  // via `show_group_members`) while the members appear nowhere in the config text (upstream issue 4).
   return expandGroupMembers(out, states);
 }
 
 // Fetch the area/device/entity/label registries so auto-entities `area`/`label`/`device`/
-// `integration` filters resolve (issue #4). Each is optional — on older HA or a permission
+// `integration` filters resolve (upstream issue 4). Each is optional — on older HA or a permission
 // error we degrade to the pre-registry behavior (those filters just match nothing) rather
 // than failing the whole allowlist build.
 async function fetchRegistries(rpc) {
@@ -242,7 +242,7 @@ async function logAvailableDashboards(rpc) {
 }
 
 // Render every `filter.template` in a dashboard config through HA, so auto-entities cards
-// whose entity list only exists after Jinja evaluation resolve too (issue #4). Best-effort
+// whose entity list only exists after Jinja evaluation resolve too (upstream issue 4). Best-effort
 // per template: a template that errors or times out just contributes nothing, exactly as
 // before, rather than failing the whole dashboard.
 async function renderTemplates(cfg, renderTemplate) {
@@ -322,7 +322,7 @@ async function buildAllow(rpc, renderTemplate) {
 }
 
 // Swap in a freshly-computed allowlist and log exactly what changed — the entity ids
-// added and removed, not just the new total (issue #7). This makes it visible from the
+// added and removed, not just the new total (upstream issue 7). This makes it visible from the
 // add-on log whether a dashboard edit's recompute actually picked up the entities you
 // expect. Remember: the new list only affects NEW ws connections — an already-open kiosk
 // page must be reloaded to use it.
@@ -362,7 +362,7 @@ function applyAllow(next, why, { merge = false } = {}) {
 
 // `subscribe_entities` is sent ONCE per connection and HA has no way to amend a live
 // subscription, so a recompute only ever affected NEW connections — an already-open kiosk
-// kept streaming its original entity list until someone reloaded the tab (issue #7).
+// kept streaming its original entity list until someone reloaded the tab (upstream issue 7).
 // Dropping the browser socket fixes that: the HA frontend treats it as an ordinary
 // disconnect, reconnects on its own, and re-subscribes against the current allowlist.
 // Only on GROWTH. A shrink means the open page is carrying entities it no longer needs,
@@ -413,7 +413,7 @@ function startController() {
       // immediately and then pushes an `event` carrying the rendered text, re-pushing it
       // whenever a referenced entity changes. We want a single snapshot, so we take the
       // first event and unsubscribe. Kept separate from rpc() precisely because rpc()
-      // resolves on `result`, which for this command carries no output. (issue #4)
+      // resolves on `result`, which for this command carries no output. (upstream issue 4)
       const tplWaiters = new Map();
       const settleTpl = (tplId, err, value) => {
         const w = tplWaiters.get(tplId);
@@ -469,7 +469,7 @@ function startController() {
             // lovelace_updated -> a dashboard's cards changed. The *_registry_updated
             // events -> a device moved area, a label was (un)assigned, etc., which can
             // change what an area/label/device/integration auto-entities filter resolves
-            // to (issue #4). Rebuild (debounced) on any of them.
+            // to (upstream issue 4). Rebuild (debounced) on any of them.
             for (const ev of WATCH_EVENTS) await rpc({ type: 'subscribe_events', event_type: ev });
             log(`watching ${WATCH_EVENTS.join(', ')} for live allowlist updates`);
           } catch (e) {
@@ -567,7 +567,7 @@ function setOrigin(url, proto, host) {
 // scheme alone, so behind an HTTPS terminator the browser was sent from
 // `https://ha.example.org/...` to `http://ha.example.org/...`; the edge proxy bounced it
 // straight back to HTTPS, HA reissued the same redirect, and the page never loaded —
-// `.../:8123./:8123./:8123./...` (issue #9).
+// `.../:8123./:8123./:8123./...` (upstream issue 9).
 //
 // Query params matter just as much: HA's auth flow carries absolute URLs in `redirect_uri`,
 // and autoRewrite never touched those, so login bounced the browser to HA's internal address
@@ -621,7 +621,7 @@ proxy.on('proxyRes', (proxyRes, req) => {
 //
 // Normalize IN PLACE, preserving the chain. This used to `setHeader('x-forwarded-for', ip)`,
 // replacing the whole chain with our immediate peer — which broke every setup with another
-// reverse proxy in front (issue #9). http-proxy's xfwd APPENDS our hop to all three headers,
+// reverse proxy in front (upstream issue 9). http-proxy's xfwd APPENDS our hop to all three headers,
 // so behind e.g. Caddy HA received:
 //     X-Forwarded-For:   <client>,<caddy>      (2 entries — then flattened by us to 1)
 //     X-Forwarded-Proto: https,http            (2 entries)
@@ -655,7 +655,7 @@ const server = http.createServer((req, res) => proxy.web(req, res));
 // upgrade passes straight through to HA — notably /api/webrtc/ws (go2rtc / WebRTC & MSE
 // camera-stream signaling) and Assist-pipeline sockets. Destroying them (the old default
 // branch) broke camera streams with ws close code 1006.
-// `perMessageDeflate: true` here is a cherry-pick of upstream PR #14, taken into
+// `perMessageDeflate: true` here is a cherry-pick of upstream PR 14, taken into
 // this fork ahead of the merge because the maintainer has not been active since
 // 2026-08-26 and the fleet pays for it on every page load.
 //
@@ -787,9 +787,10 @@ function bridge(browserWs) {
   // the older subscribe_events path receives EVERY state change on the instance — the whole
   // firehose, through the add-on built to prevent it.
   const stateChangedSubs = new Set();
-  // No event_type means "every event", which includes state_changed.
+  // No event_type, or "*", means "every event", which includes state_changed: HA's default
+  // event_type is the match-all "*", so the two are the same subscription.
   const deliversStateChanged = (m) => m.type === 'subscribe_events'
-    && (!m.event_type || m.event_type === 'state_changed');
+    && (!m.event_type || m.event_type === '*' || m.event_type === 'state_changed');
   const queue = []; let haOpen = false;
   const toHA = (s) => { if (haOpen) haWs.send(s); else queue.push(s); };
 
@@ -879,8 +880,10 @@ function bridge(browserWs) {
   function filterFromHA(m) {
     if (!STRIP || !m || typeof m !== 'object') return false;
     // subscribe_events("state_changed"): the older path, filtered against this connection's
-    // allowlist (its scope, not the union), one entity per event.
-    if (m.type === 'event' && stateChangedSubs.has(m.id)
+    // allowlist (its scope, not the union), one entity per event. Only state_changed: a
+    // catch-all subscription also carries events such as automation_triggered that name an
+    // entity, and those aren't states, which is all the allowlist governs.
+    if (m.type === 'event' && stateChangedSubs.has(m.id) && m.event?.event_type === 'state_changed'
         && typeof m.event?.data?.entity_id === 'string' && !allow.has(m.event.data.entity_id)) {
       return DROP;
     }
@@ -896,7 +899,7 @@ function bridge(browserWs) {
     // filter, re-filter the subscribe_entities event payload to the allowlist here so
     // the full firehose can never leak to the browser. Compressed format: a=added,
     // c=changed (both dicts keyed by entity_id), r=removed (list of entity_ids).
-    // (Adapted from PR #1 / DragonHunter274's homeassistant-entity-filter-proxy.)
+    // (Adapted from upstream PR 1 / DragonHunter274's homeassistant-entity-filter-proxy.)
     if (m.type === 'event' && subEntityIds.has(m.id) && m.event) {
       const ev = m.event; let changed = false;
       for (const k of ['a', 'c']) {
@@ -965,7 +968,7 @@ function bridge(browserWs) {
       openBridges.get(k).add(close);
     }
   }
-  setScopeKeys(scopeKeys);           // so a grown allowlist can recycle this connection (#7)
+  setScopeKeys(scopeKeys);           // so a grown allowlist can recycle this connection (upstream issue 7)
   browserWs.on('close', close); browserWs.on('error', close);
   haWs.on('close', close);
   haWs.on('error', (e) => { logThrottled(`haws:${e.code || e.message}`, `HA ws error ${e.message}`); close(); });
@@ -988,7 +991,7 @@ server.listen(PORT, () => {
   log(`HA trim-proxy listening on :${PORT}  ->  ${HA_BASE}`);
   DASH_PATHS.forEach((p) => log(`  open: http://<host>:${PORT}/${p}`));
 });
-// A port we can't bind is a real config error (another add-on on :8099 — see issue #6) and
+// A port we can't bind is a real config error (another add-on on :8099 — see upstream issue 6) and
 // worth exiting for; anything else the server surfaces is not worth dying over.
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE' || e.code === 'EACCES') {

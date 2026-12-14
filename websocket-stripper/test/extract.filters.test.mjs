@@ -1,6 +1,6 @@
 // Filter-form coverage for the allowlist extractor: the auto-entities matcher (globs,
 // regexes, exact), HA's editor object form, name/group keys, rendered templates, and group
-// membership. Each case here failed before 0.2.3 — see issues #4 and #10.
+// membership. Each case here failed before 0.2.3 — see upstream issues 4 and 10.
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ const run = (filter, opts = {}) => extractEntities(
 
 const inc = (...conds) => ({ include: conds });
 
-describe('auto-entities matcher (issue #10)', () => {
+describe('auto-entities matcher (upstream issue 10)', () => {
   test('an anchored regex resolves, and stays anchored', () => {
     // The reported pattern. sensor.pv_total_energy must NOT match: it fails the _power anchor.
     assert.deepEqual(run(inc({ entity_id: '/^sensor\\.pv_.*_power$/' })),
@@ -58,7 +58,7 @@ describe('auto-entities matcher (issue #10)', () => {
   });
 });
 
-describe("HA selector's object form (issue #4)", () => {
+describe("HA selector's object form (upstream issue 4)", () => {
   test('entity_id given as {custom, active_choice} resolves', () => {
     // Previously String({...}) === "[object Object]" and matched nothing.
     assert.deepEqual(
@@ -96,7 +96,7 @@ describe('name and group filter keys', () => {
   });
 });
 
-describe('rendered template filters (issue #4)', () => {
+describe('rendered template filters (upstream issue 4)', () => {
   const cfg = { views: [{ cards: [{ type: 'custom:auto-entities', filter: { template: 'TPL' } }] }] };
 
   test('collectTemplates finds the template to render', () => {
@@ -122,7 +122,7 @@ describe('rendered template filters (issue #4)', () => {
   });
 });
 
-describe('group membership expansion (issue #4)', () => {
+describe('group membership expansion (upstream issue 4)', () => {
   test('a group brings its members with it', () => {
     assert.deepEqual([...expandGroupMembers(['cover.shade_group'], STATES)].sort(),
       ['cover.shade_group', 'cover.shade_left', 'cover.shade_right']);

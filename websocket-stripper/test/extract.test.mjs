@@ -114,7 +114,7 @@ test('malformed auto-entities keys (e.g. "domain 1") do not throw', () => {
 });
 
 test('label/area/device/integration are recognized keys (not flagged unsupported)', () => {
-  // Post-#4: these resolve against registries; without registries they simply match
+  // Since upstream issue 4's fix: these resolve against registries; without registries they simply match
   // nothing, but they are no longer reported as unsupported.
   const cfg = view([
     { type: 'custom:auto-entities', card: { type: 'entities' }, filter: {

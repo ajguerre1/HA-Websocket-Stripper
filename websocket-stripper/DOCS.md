@@ -89,7 +89,7 @@ real IP never reaches HA and `trusted_networks` can't match it.
 **What it costs.**
 
 - **The port is rigid.** It binds `:8100` on the host directly; the **Network** tab can't
-  remap it, so a clash with another add-on on `8100` can't be fixed there (see #6 above).
+  remap it, so a clash with another add-on on `8100` can't be fixed there (move it with the `port` option above).
 - **Internal DNS can break.** The `homeassistant` and `supervisor` hostnames may not
   resolve in host-network mode. If startup fails, pin them to IPs with the `ha_base` and
   `allow_ws_url` options (e.g. `ha_base: http://192.168.4.2:8123`).

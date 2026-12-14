@@ -80,7 +80,7 @@ function rawUpgrade(port, path) {
 describe('proxy integration (strip on)', () => {
   let mock, proxy, port;
   // test-dash: 6 explicit/text-scanned ids. auto-dash: a label:1st_floor filter that the
-  // #4 registry resolver expands to light.living_room (already present) + light.bedroom.
+  // The registry resolver from upstream issue 4 expands to light.living_room (already present) + light.bedroom.
   const EXPECTED = ['light.living_room', 'sensor.temperature', 'camera.front', 'binary_sensor.front_door', 'sensor.humidity', 'switch.fan', 'light.bedroom'];
 
   before(async () => {
@@ -93,7 +93,7 @@ describe('proxy integration (strip on)', () => {
   });
   after(async () => { proxy.kill(); await mock.close(); });
 
-  it('unions both dashboards; #4 registry resolver expands the auto-dash label filter', () => {
+  it('unions both dashboards; the registry resolver from upstream issue 4 expands the auto-dash label filter', () => {
     const m = proxy.out.match(/union allowlist for \[[^\]]+\]: (\d+) entities/);
     assert.ok(m, 'allowlist log line present');
     assert.equal(Number(m[1]), EXPECTED.length);
@@ -130,7 +130,7 @@ describe('proxy integration (strip on)', () => {
     c.close();
   });
 
-  it('egress filter drops out-of-allowlist entities from subscribe_entities events (PR #1)', async () => {
+  it('egress filter drops out-of-allowlist entities from subscribe_entities events (upstream PR 1)', async () => {
     const c = haClient(`ws://127.0.0.1:${port}/api/websocket`);
     await c.authed;
     const subId = c.send({ type: 'subscribe_entities' });
@@ -242,7 +242,7 @@ describe('live allowlist rebuild on lovelace_updated', () => {
       { type: 'entities', entities: ['light.living_room', 'light.decoy'] },
     ] }] });
     mock.fireLovelaceUpdated('test-dash');
-    // #7: the recompute logs the added/removed diff, not just the total. `-removed` is the
+    // Upstream issue 7: the recompute logs the added/removed diff, not just the total. `-removed` is the
     // last line applyAllow emits, so waiting on it guarantees the whole diff was flushed.
     await proxy.waitForLog(/-removed:[^\n]*sensor\.temperature/, 6000);
     assert.match(proxy.out, /allowlist recomputed \(test-dash\): \d+ entities \(\+1 -5\)/);
