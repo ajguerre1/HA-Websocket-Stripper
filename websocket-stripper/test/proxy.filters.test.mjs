@@ -189,7 +189,7 @@ describe('#9 the X-Forwarded-For chain survives an upstream proxy', () => {
 
   it('appends our hop instead of replacing the chain', async () => {
     // What Caddy would send. Flattening this to one entry is what produced HA's 400,
-    // because http-proxy still appends a second entry to X-Forwarded-Proto.
+    // because the proxy library's xfwd still appends a second entry to X-Forwarded-Proto.
     const xff = await get({ 'x-forwarded-for': '203.0.113.7' });
     const parts = xff.split(',').map((s) => s.trim());
     assert.equal(parts[0], '203.0.113.7', `real client IP preserved, got "${xff}"`);

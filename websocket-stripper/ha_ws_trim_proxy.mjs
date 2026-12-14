@@ -28,7 +28,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import httpProxy from 'http-proxy';
+import { createProxyServer } from 'http-proxy-3';
 import { WebSocketServer, WebSocket } from 'ws';
 import { extractEntities, collectTemplates, expandGroupMembers } from './lovelace_extract.mjs';
 
@@ -149,7 +149,7 @@ function logThrottled(key, msg) {
 
 // Last-resort safety net. An HA restart resets every in-flight socket at once (camera
 // streams, Assist pipelines, the browser's own connections), and a socket that errors before
-// http-proxy has attached its handlers reaches Node as an unhandled 'error' event — which
+// the proxy library has attached its handlers reaches Node as an unhandled 'error' event — which
 // killed the whole add-on (`throw er` / `read ECONNRESET`), turning an HA reboot into a
 // crash-restart loop. Transient network errnos are logged and swallowed; anything else is a
 // real bug and still exits loudly.
@@ -532,7 +532,7 @@ function startController() {
 // autoRewrite is deliberately OFF: it rewrites a redirect's HOST but never its SCHEME, which
 // is an infinite redirect loop behind TLS termination (see rewriteLocation below). We do the
 // whole job in a proxyRes handler instead — same condition, plus scheme and query params.
-const proxy = httpProxy.createProxyServer({ target: HA_BASE, changeOrigin: true, ws: false, xfwd: true });
+const proxy = createProxyServer({ target: HA_BASE, changeOrigin: true, ws: false, xfwd: true });
 
 // The origin as the BROWSER sees it, which is not necessarily the one we were reached on.
 // Note xfwd APPENDS our own hop to x-forwarded-proto (so Caddy's "https" becomes
@@ -621,7 +621,8 @@ proxy.on('proxyRes', (proxyRes, req) => {
 //
 // Normalize IN PLACE, preserving the chain. This used to `setHeader('x-forwarded-for', ip)`,
 // replacing the whole chain with our immediate peer — which broke every setup with another
-// reverse proxy in front (issue #9). http-proxy's xfwd APPENDS our hop to all three headers,
+// reverse proxy in front (issue #9). The proxy library's xfwd (http-proxy-3, as http-proxy
+// before it) APPENDS our hop to all three headers,
 // so behind e.g. Caddy HA received:
 //     X-Forwarded-For:   <client>,<caddy>      (2 entries — then flattened by us to 1)
 //     X-Forwarded-Proto: https,http            (2 entries)
@@ -678,11 +679,12 @@ const server = http.createServer((req, res) => proxy.web(req, res));
 // silently produces an unterminated string literal. Edit it byte-wise.
 const wss = new WebSocketServer({ noServer: true, perMessageDeflate: true });
 server.on('upgrade', (req, socket, head) => {
-  // A raw upgrade socket arrives with NO 'error' listener, and http-proxy only attaches one
-  // once HA has answered 101 (see ws-incoming.js). Anything that errors in that window — an
-  // HA restart resetting an in-flight camera/Assist stream, a kiosk abandoning a retry —
-  // reaches Node as an unhandled 'error' event and killed the add-on outright. Claim it
-  // first: this is the crash that turned "HA rebooted" into "the add-on is dead".
+  // A raw upgrade socket arrives with NO 'error' listener, and the proxy library attaches one
+  // only once it starts the upgrade (http-proxy 1.18.1 waited until HA had answered 101).
+  // Anything that errors without one — an HA restart resetting an in-flight camera/Assist
+  // stream, a kiosk abandoning a retry — reaches Node as an unhandled 'error' event and killed
+  // the add-on outright. Claim it first, whatever the library does: this is the crash that
+  // turned "HA rebooted" into "the add-on is dead".
   socket.on('error', (e) => {
     logThrottled(`upgrade:${e.code || e.message}`, `ws upgrade socket error (${req.url}): ${e.message}`);
     socket.destroy();
