@@ -131,14 +131,68 @@ let guardCtx = null, guardScript = null;
 // measured 5.4 SECONDS — doubling with every further character — against 12.3s for the `(a+)+`
 // case. A first version of this detector caught only the second.
 //
-// Innermost groups only, escapes skipped. Deliberately loose: it flags `(ab|cd)+`, which cannot
-// backtrack badly at all, because a false positive costs only the guarded path (measured: 424ms
-// across 10,000 first-pass calls, ~0 once memoised) while a false negative costs the event loop.
-// Flagging is not rejecting — a flagged pattern still runs and still matches.
+// It walks the pattern once rather than matching it with a regex of its own, because a regex
+// cannot follow nesting: the regex-based version read innermost groups only, so `((a+))+`, a class
+// holding a paren (`([^)]+)+`) and a `?` (`(\w\w?)+`) all went unflagged and ran with no
+// deadline (#25). Each open group records whether it holds, at ANY depth, a quantifier (`?`
+// included) or an alternation; a group that does, and is itself repeated (`+`, `*`, `{n}` with
+// n > 1, `{n,}`, `{n,m}` with m > 1), is flagged. A `?` after a group never repeats it, so
+// `(\.\d+)?` stays on the free path. Classes and escapes are skipped, as is `(?:`, `(?=`,
+// `(?<name>` syntax.
+//
+// Deliberately loose: it flags `(ab|cd)+`, which cannot backtrack badly at all, because a false
+// positive costs only the guarded path (measured: 424ms across 10,000 first-pass calls, ~0 once
+// memoised) while a false negative costs the event loop. Flagging is not rejecting — a flagged
+// pattern still runs and still matches. And not complete: a pattern can backtrack badly without
+// a repeated group (overlapping adjacent quantifiers, say), and those take the free path. Guarding
+// every written regex instead would cost ~130µs a value before the memo fills: on a 6,000-entity
+// instance, seconds of blocked event loop per regex at every boot.
 export function looksCatastrophic(src) {
-  const body = '(?:[^()\\\\]|\\\\.)*';
-  const quant = '(?:[+*]|\\{\\d+,\\d*\\})';
-  return new RegExp(`\\(${body}(?:${quant}|\\|)${body}\\)${quant}`).test(src);
+  const open = [];                     // per open group: holds a quantifier or `|` at any depth
+  const mark = () => { if (open.length) open[open.length - 1] = true; };
+  // A quantifier at i: its length, and whether it can repeat what precedes it more than once.
+  const quantAt = (i) => {
+    const c = src[i];
+    const lazy = src[i + 1] === '?' ? 1 : 0;
+    if (c === '+' || c === '*') return { len: 1 + lazy, repeats: true };
+    if (c === '?') return { len: 1 + lazy, repeats: false };
+    if (c === '{') {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(i));
+      if (m) {
+        const max = m[2] === undefined ? Number(m[1]) : m[3] === '' ? Infinity : Number(m[3]);
+        return { len: m[0].length + (src[i + m[0].length] === '?' ? 1 : 0), repeats: max > 1 };
+      }
+    }
+    return null;
+  };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '[') {                   // a class: nothing inside it is structure
+      for (i++; i < src.length && src[i] !== ']'; i++) if (src[i] === '\\') i++;
+      continue;
+    }
+    if (c === '(') {
+      open.push(false);
+      if (src[i + 1] === '?') {        // (?: (?= (?! (?<= (?<! (?<name>
+        if (src[i + 2] === '<' && src[i + 3] !== '=' && src[i + 3] !== '!') i = src.indexOf('>', i);
+        else i += src[i + 2] === '<' ? 3 : 2;
+      }
+      continue;
+    }
+    if (c === '|') { mark(); continue; }
+    if (c === ')') {
+      const holds = open.pop() ?? false;
+      const q = quantAt(i + 1);
+      if (q && q.repeats && holds) return true;
+      if (q) i += q.len;
+      if (holds || q) mark();          // the parent now holds a quantifier too
+      continue;
+    }
+    const q = quantAt(i);
+    if (q) { mark(); i += q.len - 1; }
+  }
+  return false;
 }
 
 function guardedTest(re, src, note) {

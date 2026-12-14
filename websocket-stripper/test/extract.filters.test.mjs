@@ -282,6 +282,29 @@ describe('a dashboard regex cannot stall the event loop', () => {
     assert.equal(toMatcher('/^(ab|cd)+$/')('abcdab'), true, 'and it still matches');
   });
 
+  // The shapes the first detector missed (#25). It read only innermost groups, through a regex
+  // of its own, so a repeated group holding another group, a class holding `)`, and a `?` all
+  // slipped past it, though they backtrack just the same.
+  test('looks through nested groups and character classes, and counts ?', () => {
+    for (const bad of ['^((a+))+$', '^((\\w+)\\s?)+$', '^([^)]+)+$', '^(\\w\\w?)+$', '^(?:(a|b)c?)*$', '(.*a){20}']) {
+      assert.ok(looksCatastrophic(bad), bad);
+    }
+    // Still left alone: an optional group (a `?` never repeats), parentheses inside a class or
+    // escaped, a repeated group with nothing variable inside, and non-capturing syntax.
+    for (const ok of ['^(\\.\\d+)?$', '^[(+*)]+$', '^\\(a+\\)+$', '^(abc)+$', '^light\\.(kitchen|hall)?_\\d+$', '^(?:abc)+$', '^(?<room>\\w+)\\.x$']) {
+      assert.ok(!looksCatastrophic(ok), ok);
+    }
+  });
+
+  test('a nested-group catastrophic pattern is cut off too', () => {
+    const notes = [];
+    const m = toMatcher('/^((c+))+$/', (n) => notes.push(n));
+    const t = Date.now();
+    assert.equal(m(`${'c'.repeat(40)}!`), false);
+    assert.ok(Date.now() - t < 2000, 'bounded by the deadline, not by the backtracking');
+    assert.ok(notes.some((n) => /disabled/.test(n)), notes);
+  });
+
   test('a catastrophic pattern is cut off, switched off, and reported — once', () => {
     const notes = [];
     const m = toMatcher('/^(b+)+$/', (n) => notes.push(n));

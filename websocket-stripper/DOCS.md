@@ -200,10 +200,17 @@ below, not just `entity_id`. Its other forms work too: comparisons such as `< 20
 `!= off`; `$$…` to match a list or object attribute as JSON; and `30 m ago` (or `h`, `d`) for a
 timestamp's age.
 
-A `/regex/` that backtracks catastrophically, such as `/^(\w+\s?)+$/`, is stopped after 50 ms
-on one value and then switched off until the add-on restarts, so it can't freeze every panel;
-the cards it fed lose those entities, so rewrite it without a nested quantifier. An empty
-filter entry, which the visual editor can leave behind, is skipped.
+A `/regex/` with a repeated group holding another quantifier or an alternation, such as
+`/^(\w+\s?)+$/` or `/^((a+))+$/`, is the shape that backtracks catastrophically. It runs under a
+50 ms limit per value, and one that hits the limit is switched off until the add-on restarts, so
+that shape can't freeze every panel. The cards it fed lose those entities: rewrite it without
+the nested quantifier. A slow pattern of another shape isn't caught, so keep dashboard regexes
+simple. An empty filter entry, which the visual editor can leave behind, is skipped.
+
+What the add-on couldn't use on a dashboard is in its log, once, and again whenever it changes:
+`<dashboard>: unsupported: …` for each filter key it doesn't know, empty entry, unrendered
+template or switched-off regex, and `<dashboard>: unsupported filters: none now` once they're
+fixed.
 
 | Key | Resolved how |
 |---|---|

@@ -12,7 +12,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { WebSocket } from 'ws';
 import { startMockHa, getFreePort, haClient } from './mock-ha.mjs';
-import { DASH_REGEX, DASH_TEMPLATE, DASH_GROUP, DASH_TEST } from './fixtures.mjs';
+import { STATES, DASH_REGEX, DASH_TEMPLATE, DASH_GROUP, DASH_TEST } from './fixtures.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROXY = path.join(DIR, '..', 'ha_ws_trim_proxy.mjs');
@@ -206,5 +206,56 @@ describe('upstream issue 9: the X-Forwarded-For chain survives an upstream proxy
     const xff = await get({});
     assert.equal(xff.split(',').length, 1, `got "${xff}"`);
     assert.doesNotMatch(xff, /::ffff:/);
+  });
+});
+
+// The extractor notes what it couldn't use: a filter key it doesn't know, an empty entry, a regex
+// switched off at its deadline. Each blanks part of a card, so the log has to say so (#23), and
+// say it once: the allowlist is rebuilt on every registry or dashboard edit.
+describe('what the extractor could not use reaches the log, once', () => {
+  let mock, proxy, port;
+  const SLOW_NAME = `${'c'.repeat(40)}!`;     // backtracks for minutes against /^(c+)+$/
+  const dash = (cards) => ({ views: [{ path: 'main', cards }] });
+  const SKIPPING = dash([
+    { type: 'custom:auto-entities', filter: { include: [null, { domain: 'light', floor: 'upstairs' }] } },
+    { type: 'custom:auto-entities', filter: { include: [{ name: '/^(c+)+$/' }] } },
+    { type: 'entities', entities: ['light.living_room'] },
+  ]);
+  const count = (re) => (proxy.out.match(new RegExp(re.source, 'g')) || []).length;
+
+  before(async () => {
+    mock = await startMockHa({
+      configs: { 'skip-dash': SKIPPING, 'test-dash': DASH_TEST },
+      states: [...STATES, { entity_id: 'sensor.slow_name', state: 'on', attributes: { friendly_name: SLOW_NAME } }],
+    });
+    port = await getFreePort();
+    proxy = spawnProxy({ mock, dashPaths: 'skip-dash,test-dash', port });
+    await proxy.waitForLog(/union allowlist for/, 15000);
+  });
+  after(async () => { proxy.kill(); await mock.close(); });
+
+  it('names each thing it skipped, under its dashboard', () => {
+    assert.equal(count(/skip-dash: unsupported: auto-entities filter key: floor/), 1);
+    assert.equal(count(/skip-dash: unsupported: auto-entities include entry that is not a filter \(empty\)/), 1);
+    assert.equal(count(/skip-dash: unsupported: auto-entities regex \/\^\(c\+\)\+\$\/ disabled/), 1,
+      'once, though the switched-off regex is noted again for every value after it');
+    assert.doesNotMatch(proxy.out, /test-dash: unsupported/, 'a dashboard with nothing skipped says nothing');
+  });
+
+  it('does not repeat itself on a rebuild that changes nothing', async () => {
+    const before = count(/skip-dash: unsupported:/);
+    const marker = proxy.out.length;
+    mock.fireLovelaceUpdated('skip-dash');
+    // Wait for the rebuild's own per-dashboard line, then a little for anything after it.
+    for (let t = 0; t < 100 && !/skip-dash: \d+ entities/.test(proxy.out.slice(marker)); t++) await delay(100);
+    assert.match(proxy.out.slice(marker), /skip-dash: \d+ entities/, 'the rebuild ran');
+    await delay(300);
+    assert.equal(count(/skip-dash: unsupported:/), before);
+  });
+
+  it('says so when the dashboard no longer has any', async () => {
+    mock.setConfig('skip-dash', dash([{ type: 'entities', entities: ['light.living_room'] }]));
+    mock.fireLovelaceUpdated('skip-dash');
+    await proxy.waitForLog(/skip-dash: unsupported filters: none now/, 10000);
   });
 });
