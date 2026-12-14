@@ -703,6 +703,9 @@ function bridge(browserWs) {
   // the older subscribe_events path receives EVERY state change on the instance — the whole
   // firehose, through the add-on built to prevent it.
   const stateChangedSubs = new Set();
+  // No event_type means "every event", which includes state_changed.
+  const deliversStateChanged = (m) => m.type === 'subscribe_events'
+    && (!m.event_type || m.event_type === 'state_changed');
   const queue = []; let haOpen = false;
   const toHA = (s) => { if (haOpen) haWs.send(s); else queue.push(s); };
 
@@ -717,12 +720,16 @@ function bridge(browserWs) {
   const held = [];
   let holdTimer = null;
 
-  // Only these two need the scope. But holding ONE message means holding EVERY message after
-  // it: HA requires ids to increase, so releasing a held frame after a later one has already
-  // gone through would make HA reject the held one with `id_reuse` — the frontend would see its
-  // own `get_states` fail for no visible reason. The hold is a barrier, not a filter.
+  // Only these three need the scope. A state_changed subscription is filtered per event against
+  // `allow`, but until the scope is known `allow` is the union, so letting it through early
+  // would hand a scoped kiosk every dashboard's state changes in the meantime. Holding ONE
+  // message means holding EVERY message after it: HA requires ids to increase, so releasing a
+  // held frame after a later one has already gone through would make HA reject the held one
+  // with `id_reuse` — the frontend would see its own `get_states` fail for no visible reason.
+  // The hold is a barrier, not a filter.
   const needsScope = (m) => !!m && (m.type === 'get_states'
-    || (m.type === 'subscribe_entities' && !m.entity_ids));
+    || (m.type === 'subscribe_entities' && !m.entity_ids)
+    || deliversStateChanged(m));
 
   function onUser(userId) {
     if (scopeSettled) return;
@@ -741,9 +748,7 @@ function bridge(browserWs) {
     let s = raw.toString(); let m;
     try { m = JSON.parse(s); } catch { return toHA(s); }
     if (STRIP && m && m.type === 'get_states') getStatesIds.add(m.id);
-    // No event_type means "every event", which includes state_changed.
-    if (STRIP && m && m.type === 'subscribe_events'
-        && (!m.event_type || m.event_type === 'state_changed')) stateChangedSubs.add(m.id);
+    if (STRIP && m && deliversStateChanged(m)) stateChangedSubs.add(m.id);
     if (STRIP && m && m.type === 'subscribe_entities' && !m.entity_ids) {
       // Belt-and-braces to the upgrade gate: an empty entity_ids is NOT "subscribe to
       // nothing", it's "no filter" (HA: `set(msg["entity_ids"]) or None`). Sending one would
@@ -784,36 +789,23 @@ function bridge(browserWs) {
     forwardBrowser(raw);
   });
 
-  haWs.on('message', (raw) => {
-    let s = raw.toString(); let m;
-    try { m = JSON.parse(s); } catch { return safeSend(s); }
-
-    // Home Assistant BATCHES messages into a JSON array. Every `m.type` check below sees
-    // undefined on those, so a batched frame falls through all of them untouched — which is
-    // how an unfiltered firehose goes unnoticed. Filter the array element by element.
-    const dropStateChanged = (x) => STRIP
-      && x && x.type === 'event'
-      && stateChangedSubs.has(x.id)
-      && typeof x.event?.data?.entity_id === 'string'
-      && !ALLOW.has(x.event.data.entity_id);
-
-    if (Array.isArray(m)) {
-      const before = m.length;
-      const kept = m.filter((x) => !dropStateChanged(x));
-      if (!kept.length) return;                        // nothing survived: forward nothing
-      if (kept.length !== before) {
-        logThrottled('batch-trim', `batched state_changed trimmed ${before} -> ${kept.length} per frame`);
-        return safeSend(JSON.stringify(kept));
-      }
-      return safeSend(s);
+  // One message from HA, filtered for THIS connection, in place. Returns DROP to forward
+  // nothing, true when it changed the message, false when it left it alone.
+  const DROP = Symbol('drop');
+  function filterFromHA(m) {
+    if (!STRIP || !m || typeof m !== 'object') return false;
+    // subscribe_events("state_changed"): the older path, filtered against this connection's
+    // allowlist (its scope, not the union), one entity per event.
+    if (m.type === 'event' && stateChangedSubs.has(m.id)
+        && typeof m.event?.data?.entity_id === 'string' && !allow.has(m.event.data.entity_id)) {
+      return DROP;
     }
-    if (dropStateChanged(m)) return;
-    if (STRIP && m && m.type === 'result' && getStatesIds.has(m.id) && Array.isArray(m.result)) {
+    if (m.type === 'result' && getStatesIds.has(m.id) && Array.isArray(m.result)) {
       const before = m.result.length;
       m.result = m.result.filter((e) => allow.has(e.entity_id));
       getStatesIds.delete(m.id);
-      s = JSON.stringify(m);
       log(`get_states trimmed ${before} -> ${m.result.length}`);
+      return true;
     }
     // Defensive egress filter (belt-and-suspenders): HA already trims to the injected
     // entity_ids, so this is normally a no-op. But if a future HA ever ignored that
@@ -821,7 +813,7 @@ function bridge(browserWs) {
     // the full firehose can never leak to the browser. Compressed format: a=added,
     // c=changed (both dicts keyed by entity_id), r=removed (list of entity_ids).
     // (Adapted from PR #1 / DragonHunter274's homeassistant-entity-filter-proxy.)
-    if (STRIP && m && m.type === 'event' && subEntityIds.has(m.id) && m.event) {
+    if (m.type === 'event' && subEntityIds.has(m.id) && m.event) {
       const ev = m.event; let changed = false;
       for (const k of ['a', 'c']) {
         if (ev[k]) for (const eid of Object.keys(ev[k])) {
@@ -833,9 +825,34 @@ function bridge(browserWs) {
         ev.r = ev.r.filter((eid) => allow.has(eid));
         if (ev.r.length !== before) changed = true;
       }
-      if (changed) s = JSON.stringify(m);
+      return changed;
     }
-    safeSend(s);
+    return false;
+  }
+
+  haWs.on('message', (raw) => {
+    let s = raw.toString(); let m;
+    try { m = JSON.parse(s); } catch { return safeSend(s); }
+
+    // Home Assistant BATCHES messages into a JSON array once the frontend asks it to coalesce.
+    // Every `m.type` check sees undefined on an array, so a batched frame used to fall through
+    // every filter untouched: a get_states result or a state_changed event, unfiltered. Each
+    // element now goes through the same filter as a single message.
+    if (Array.isArray(m)) {
+      const kept = []; let changed = false;
+      for (const x of m) {
+        const r = filterFromHA(x);
+        if (r === DROP) { changed = true; continue; }
+        if (r) changed = true;
+        kept.push(x);
+      }
+      if (!kept.length) return;                        // nothing survived: forward nothing
+      if (kept.length !== m.length) logThrottled('batch-trim', `batched frame trimmed ${m.length} -> ${kept.length} messages`);
+      return safeSend(changed ? JSON.stringify(kept) : s);
+    }
+    const r = filterFromHA(m);
+    if (r === DROP) return;
+    safeSend(r ? JSON.stringify(m) : s);
   });
 
   function safeSend(s) { try { if (browserWs.readyState === 1) browserWs.send(s); } catch {} }

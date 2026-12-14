@@ -202,6 +202,26 @@ describe('subscribe_events state_changed is filtered too', () => {
     assert.ok(seen.includes('light.living_room'), 'an allowed entity still arrives');
     assert.ok(!seen.includes('light.decoy'), 'a disallowed entity must not reach the browser');
   });
+
+  // The frontend asks HA to coalesce (supported_features), and HA then sends it JSON arrays.
+  // Every filter has to look inside one, not only the state_changed drop: a get_states result
+  // inside an array would otherwise reach the browser untrimmed, the whole instance.
+  it('trims a get_states result that arrives inside a batched frame', async () => {
+    const c = haClient(`ws://127.0.0.1:${port}/api/websocket`);
+    await c.authed;
+    const frames = [];
+    c.ws.on('message', (raw) => { try { frames.push(JSON.parse(raw.toString())); } catch {} });
+    c.send({ type: 'supported_features', features: { coalesce_messages: 1 } });
+    const id = c.send({ type: 'get_states' });
+    await new Promise((r) => setTimeout(r, 400));
+    c.close();
+
+    const res = frames.filter(Array.isArray).flat().find((x) => x?.id === id && x.type === 'result');
+    assert.ok(res, 'the reply came batched, so this exercises the array path');
+    const ids = res.result.map((s) => s.entity_id);
+    assert.ok(ids.includes('light.living_room'), 'an allowed entity is kept');
+    assert.ok(!ids.includes('light.decoy'), 'the batched result is trimmed like a single one');
+  });
 });
 
 describe('live allowlist rebuild on lovelace_updated', () => {
