@@ -572,11 +572,15 @@ function setOrigin(url, proto, host) {
 // Query params matter just as much: HA's auth flow carries absolute URLs in `redirect_uri`,
 // and autoRewrite never touched those, so login bounced the browser to HA's internal address
 // — unreachable from outside the LAN.
-function rewriteLocation(raw, proto, host, targetHost = TARGET_HOST) {
+function rewriteLocation(raw, proto, host, targetHost = TARGET_HOST, reqPath = '/') {
   if (!raw || !host) return raw;
-  const base = `${proto}://${host}`;
+  // Resolve against the URL the browser asked for, not just its origin, so a path-relative
+  // Location (`callback?x=1`) keeps the directory it is relative to. Only an origin-form
+  // request path is used: a `//host/...` request target must not become the base.
+  const path = typeof reqPath === 'string' && reqPath.startsWith('/') && !reqPath.startsWith('//') ? reqPath : '/';
   let u;
-  try { u = new URL(raw, base); } catch { return raw; }
+  try { u = new URL(raw, new URL(path, `${proto}://${host}`)); } catch { return raw; }
+  const before = u.href;
   // Rewrite when it points at HA itself, or already at the browser's host but on the wrong
   // scheme. Anything genuinely third-party is left alone.
   if (u.host === targetHost || u.host === host) setOrigin(u, proto, host);
@@ -587,19 +591,24 @@ function rewriteLocation(raw, proto, host, targetHost = TARGET_HOST) {
       const q = new URL(v);
       if (q.host === targetHost || q.host === host) {
         setOrigin(q, proto, host);
-        u.searchParams.set(key, q.toString());
+        // set() re-encodes the whole query, so only when the value really changes.
+        if (q.toString() !== v) u.searchParams.set(key, q.toString());
       }
     } catch { /* not an absolute URL — leave it */ }
   }
-  // A relative Location stays relative; making it absolute would be a gratuitous change.
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? u.toString() : u.pathname + u.search + u.hash;
+  // Nothing to point back at the browser: hand HA's Location back exactly as it was sent.
+  // Rebuilding it would change what a relative one resolves to, and would make a
+  // protocol-relative third-party one (`//other.example/cb`) same-origin.
+  if (u.href === before) return raw;
+  // Absolute or protocol-relative: written in full. Relative: stays relative, as a path.
+  return /^([a-z][a-z0-9+.-]*:)?\/\//i.test(raw) ? u.toString() : u.pathname + u.search + u.hash;
 }
 
 proxy.on('proxyRes', (proxyRes, req) => {
   const loc = proxyRes.headers.location;
   if (!loc || proxyRes.statusCode < 300 || proxyRes.statusCode >= 400) return;
   const { proto, host } = clientOrigin(req);
-  const next = rewriteLocation(loc, proto, host);
+  const next = rewriteLocation(loc, proto, host, TARGET_HOST, req.url);
   if (next !== loc) {
     logThrottled(`redirect:${proto}:${host}`, `rewrote redirect for ${proto}://${host}: ${loc} -> ${next}`);
     proxyRes.headers.location = next;
