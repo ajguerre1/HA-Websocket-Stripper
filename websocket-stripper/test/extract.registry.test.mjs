@@ -1,4 +1,4 @@
-// Registry-backed auto-entities resolution — the #4 fix (area/label/device/integration).
+// Registry-backed auto-entities resolution — the fix for upstream issue 4 (area/label/device/integration).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractEntities } from '../lovelace_extract.mjs';
@@ -8,7 +8,7 @@ const view = (cards) => ({ views: [{ path: 'main', cards }] });
 const auto = (filter) => view([{ type: 'custom:auto-entities', card: { type: 'entities' }, filter }]);
 const setOf = (filter) => new Set(extractEntities(auto(filter), STATES, { registries: REGISTRIES, overInclude: true }).entities);
 
-test('label filter (the #4 repro: visual-editor object form) resolves to labeled entities', () => {
+test('label filter (the repro for upstream issue 4: visual-editor object form) resolves to labeled entities', () => {
   // {label: {label: "1st_floor", active_choice: "label"}} — living_room + bedroom carry it.
   const got = setOf({ include: [{ options: {}, label: { label: '1st_floor', active_choice: 'label' } }] });
   assert.deepEqual(got, new Set(['light.living_room', 'light.bedroom']));

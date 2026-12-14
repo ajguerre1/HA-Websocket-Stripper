@@ -3,7 +3,7 @@
 // Walks the card tree collecting entities from the standard keys, and expands
 // `auto-entities` filter cards against the live entity list (and, when provided, the
 // area/device/entity/label registries so `area`/`label`/`device`/`integration` filters
-// resolve too — see issue #4).
+// resolve too — see upstream issue 4).
 //
 // extractEntities(config, allStates, opts) -> { entities:[...], unsupported:[...] }
 //   config     : the lovelace dashboard config (from `lovelace/config`)
@@ -32,7 +32,7 @@ export const isEntityId = (s) => typeof s === 'string' && ID_RE.test(s);
 //   "sensor.foo"               -> exact string equality.
 // Previously only the glob form existed, and a /regex/ was escaped as literal text — so
 // `/^sensor\.pv_.*_power$/` compiled to `^/\^sensor\\\.pv_.*_power\$/$` and matched nothing
-// (issue #10). Upstream ORs the regex against exact equality, so we do too.
+// (upstream issue 10). Upstream ORs the regex against exact equality, so we do too.
 //
 // The REST of auto-entities' matcher is ported here too, because a form that is not understood
 // does not fail loudly — it falls through to the exact-equality test and matches NOTHING. That is
@@ -226,7 +226,7 @@ export function buildRegistryCtx(registries = {}) {
   for (const e of entities) {
     if (!e.device_id || !e.entity_id) continue;
     // A disabled entity is never streamed, so pulling it in through its device would only
-    // re-inflate the allowlist count that the group-member check (#12) keeps honest.
+    // re-inflate the allowlist count that the group-member check (upstream PR 12) keeps honest.
     if (e.disabled_by) continue;
     if (!byDevice.has(e.device_id)) byDevice.set(e.device_id, []);
     byDevice.get(e.device_id).push(e.entity_id);
@@ -242,7 +242,7 @@ const DEVICE_ID_RE = /^[0-9a-f]{32}$/;
 // Split one auto-entities condition into structural tests (domain/entity_id/area/label/
 // device/integration — stable identity) and volatile tests (state/attributes — change at
 // runtime). Callers decide which to apply. Registry-backed keys need `ctx`; without it
-// they simply match nothing (degrades to pre-#4 behavior).
+// they simply match nothing (degrades to the behavior before upstream issue 4's fix).
 function condTests(cond, unsupported, ctx) {
   const structural = [];
   const volatile = [];
@@ -250,7 +250,7 @@ function condTests(cond, unsupported, ctx) {
   const note = (msg) => unsupported.push(msg);
 
   // Each key matches via the auto-entities matcher, so globs and regexes work everywhere
-  // (issue #10). Registry-backed keys match against BOTH the id and the human name, the way
+  // (upstream issue 10). Registry-backed keys match against BOTH the id and the human name, the way
   // upstream does — `area: Kitchen` and `area: kitchen_area_id` both resolve.
   if (cond.domain != null) {
     const m = valMatcher(cond.domain, 'domain', note);
@@ -333,7 +333,7 @@ function makeMatcher(cond, unsupported, ctx, role, overInclude) {
 }
 
 // `filter.template` is a Jinja template that HA renders into the card list, so its entity
-// ids only exist after rendering — a structural walk can never see them (issue #4). We can't
+// ids only exist after rendering — a structural walk can never see them (upstream issue 4). We can't
 // render here (this module is sync and has no HA connection), so the caller pre-renders via
 // HA's `render_template` and passes the results in as opts.renderedTemplates. We then scrape
 // real entity ids out of the rendered text, which works whether the template returns a list
@@ -352,7 +352,7 @@ export function collectTemplates(config) {
 
 // Groups (and group-expanding cards like enhanced-shutter-card's `show_group_members`) name
 // only the group entity in the config; the members live in the group's `entity_id` attribute
-// at runtime and appear nowhere in the dashboard (issue #4). Pull them in transitively so a
+// at runtime and appear nowhere in the dashboard (upstream issue 4). Pull them in transitively so a
 // group on the allowlist brings its members with it. Bounded in case a group cycles.
 //
 // A member must be IN THE STATE MACHINE. `isEntityId` is only a shape test, and a group's

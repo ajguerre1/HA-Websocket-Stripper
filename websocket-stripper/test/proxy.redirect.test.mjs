@@ -1,4 +1,4 @@
-// Redirect (Location header) handling — issue #9, second failure.
+// Redirect (Location header) handling — upstream issue 9, second failure.
 //
 // `changeOrigin` makes HA see the request as arriving at HA_BASE, so its absolute redirects
 // name HA's own address. http-proxy's `autoRewrite` fixed the host but never the scheme, so
@@ -33,7 +33,7 @@ async function startRedirectHa(port, routes) {
   return server;
 }
 
-describe('#9 redirects point back at the origin the browser used', () => {
+describe('upstream issue 9: redirects point back at the origin the browser used', () => {
   let ha, proxy, haPort, port;
 
   before(async () => {

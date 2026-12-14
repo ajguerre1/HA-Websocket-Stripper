@@ -1,8 +1,8 @@
 // End-to-end coverage for the 0.2.3 fixes, driven through a real proxy process:
-//   #10 regex auto-entities filters reach the allowlist
-//   #4  template filters are rendered through HA; group members come along
-//   #7  a grown allowlist reaches already-open pages without a manual reload
-//   #9  the X-Forwarded-For chain survives an upstream proxy
+//   upstream issue 10: regex auto-entities filters reach the allowlist
+//   upstream issue 4: template filters are rendered through HA; group members come along
+//   upstream issue 7: a grown allowlist reaches already-open pages without a manual reload
+//   upstream issue 9: the X-Forwarded-For chain survives an upstream proxy
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,25 +69,25 @@ describe('regex, template and group filters reach the allowlist', () => {
   });
   after(async () => { proxy.kill(); await mock.close(); });
 
-  it('#10 resolves an anchored regex entity_id filter', async () => {
+  it('upstream issue 10: resolves an anchored regex entity_id filter', async () => {
     const allow = await allowlistViaProxy(port);
     assert.ok(allow.has('sensor.pv_roof_power'), 'pv_roof_power allowlisted');
     assert.ok(allow.has('sensor.pv_shed_power'), 'pv_shed_power allowlisted');
   });
 
-  it('#4 renders template filters through HA and keeps the ids', async () => {
+  it('upstream issue 4: renders template filters through HA and keeps the ids', async () => {
     assert.ok(mock.renderedTemplates().includes('PV_TEMPLATE'),
       `proxy never asked HA to render the template: ${JSON.stringify(mock.renderedTemplates())}`);
     const allow = await allowlistViaProxy(port);
     assert.ok(allow.has('sensor.pv_roof_power'), 'entity from the rendered template is allowlisted');
   });
 
-  it('#4 releases the render_template subscription instead of leaking it', async () => {
+  it('upstream issue 4: releases the render_template subscription instead of leaking it', async () => {
     // render_template is a subscription that re-fires forever; we want one snapshot.
     assert.ok(mock.unsubscribed().length > 0, 'proxy unsubscribed from the template');
   });
 
-  it('#4 pulls in group members that appear nowhere in the config', async () => {
+  it('upstream issue 4: pulls in group members that appear nowhere in the config', async () => {
     const allow = await allowlistViaProxy(port);
     assert.ok(allow.has('cover.shade_group'), 'the group itself');
     assert.ok(allow.has('cover.shade_left'), 'member not named anywhere in the dashboard');
@@ -119,7 +119,7 @@ describe('a template that never renders does not break the build', () => {
   });
 });
 
-describe('#7 a grown allowlist reaches already-open pages', () => {
+describe('upstream issue 7: a grown allowlist reaches already-open pages', () => {
   let mock, proxy, port;
   before(async () => {
     mock = await startMockHa({ configs: { 'test-dash': DASH_TEST } });
@@ -169,7 +169,7 @@ describe('#7 a grown allowlist reaches already-open pages', () => {
   });
 });
 
-describe('#9 the X-Forwarded-For chain survives an upstream proxy', () => {
+describe('upstream issue 9: the X-Forwarded-For chain survives an upstream proxy', () => {
   let mock, proxy, port;
   before(async () => {
     mock = await startMockHa();
