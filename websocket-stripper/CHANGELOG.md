@@ -1,5 +1,44 @@
 # Changelog
 
+## 2026.12.2
+
+No option's default changed in this release.
+
+**auto-entities filters that matched nothing now work.** A comparison such as `state: "< 20"` on a
+low-battery card was compared as exact text and matched nothing, so the card stayed empty. It now
+works as it does in auto-entities, and so do `$$…` (match a list or object attribute as JSON) and
+`30 m ago` (a timestamp's age). An empty entry in a filter list, which the visual editor can leave
+behind, used to fail the whole dashboard, so every card on it showed "unavailable"; it is now
+skipped. A bare entity id in `include` is taken as that entity, and an `exclude` still wins over
+it.
+
+**A dashboard regex of the catastrophic shape can no longer stall every panel.** A filter's
+`/regex/` runs on the add-on's one event loop, which relays every panel, and a pattern with a
+repeated group holding another quantifier or an alternation, such as `/^(\w+\s?)+$/` or
+`/^((a+))+$/`, can backtrack for minutes on a single value. Such a pattern now runs under a 50 ms
+limit per value and, if it hits the limit, is switched off until the add-on restarts; the cards it
+fed lose those entities, so rewrite it without the nested quantifier. A slow pattern of another
+shape isn't caught, so keep dashboard regexes simple.
+
+**The log says what a dashboard's filters couldn't use.** A filter key the add-on doesn't know, an
+empty entry, a template that didn't render and a switched-off regex each blank part of a card. The
+log now lists them under the dashboard, as `<dashboard>: unsupported: …` lines, once, and again
+only when the list changes, with `<dashboard>: unsupported filters: none now` once they're fixed.
+The first start after this update lists whatever your dashboards already have.
+
+**Catch-all event subscriptions are filtered.** 2026.12.1's two known gaps are closed. A
+`subscribe_events` with `event_type: "*"` now receives only the state changes its allowlist
+allows, like one with no event type. And on a catch-all subscription, events that aren't state
+changes, such as `automation_triggered`, are no longer dropped.
+
+**No deprecation warning on Node 26.** The add-on's HTTP layer moves from `http-proxy`, which is
+no longer maintained, to `http-proxy-3`, a maintained rewrite that behaves the same, so the
+`[DEP0060]` warning 2026.12.1 logged is gone.
+
+The auto-entities fixes and the regex limit come from the upstream add-on's 0.2.6-beta1. This
+release also catches nested regex shapes that upstream's check misses, and keeps `exclude` winning
+over a bare entity id.
+
 ## 2026.12.1
 
 Versions now follow the release date: `YYYY.MM.N`, the Nth release of that month. Home Assistant
