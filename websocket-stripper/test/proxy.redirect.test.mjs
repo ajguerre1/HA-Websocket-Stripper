@@ -56,7 +56,7 @@ describe('#9 redirects point back at the origin the browser used', () => {
   after(async () => { proxy?.kill(); await new Promise((r) => ha.close(r)); });
 
   // Ask the way Caddy would: original Host + the client's real scheme.
-  const viaEdge = (path, headers = { host: 'ha.duckdns.org', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'ha.duckdns.org' }) =>
+  const viaEdge = (path, headers = { host: 'ha.example.org', 'x-forwarded-proto': 'https', 'x-forwarded-host': 'ha.example.org' }) =>
     new Promise((resolve, reject) => {
       http.get({ host: '127.0.0.1', port, path, headers }, (res) => {
         res.resume();
@@ -67,14 +67,14 @@ describe('#9 redirects point back at the origin the browser used', () => {
   it('rewrites BOTH scheme and host on an absolute redirect', async () => {
     const { location } = await viaEdge('/abs');
     // The whole bug: host-only rewriting left this on http:// and looped forever.
-    assert.equal(location, 'https://ha.duckdns.org/lovelace/0');
+    assert.equal(location, 'https://ha.example.org/lovelace/0');
   });
 
   it('rewrites redirect_uri inside the auth redirect', async () => {
     const { location } = await viaEdge('/auth');
     const u = new URL(location);
-    assert.equal(u.origin, 'https://ha.duckdns.org');
-    assert.equal(u.searchParams.get('redirect_uri'), 'https://ha.duckdns.org/',
+    assert.equal(u.origin, 'https://ha.example.org');
+    assert.equal(u.searchParams.get('redirect_uri'), 'https://ha.example.org/',
       'login must come back through the proxy, not HA\'s internal address');
   });
 
@@ -84,7 +84,7 @@ describe('#9 redirects point back at the origin the browser used', () => {
     // "any absolute redirect_uri" would silently break app login and be miserable to debug.
     const { location } = await viaEdge('/app-auth');
     const u = new URL(location);
-    assert.equal(u.origin, 'https://ha.duckdns.org', 'the redirect itself is still rewritten');
+    assert.equal(u.origin, 'https://ha.example.org', 'the redirect itself is still rewritten');
     assert.equal(u.searchParams.get('redirect_uri'), 'homeassistant://auth-callback');
     assert.equal(u.searchParams.get('client_id'), 'https://home-assistant.io/android');
   });

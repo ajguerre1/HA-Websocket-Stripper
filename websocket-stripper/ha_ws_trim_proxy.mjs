@@ -550,7 +550,7 @@ const TARGET_HOST = (() => { try { return new URL(HA_BASE).host; } catch { retur
 
 // Set scheme + authority on a URL. Deliberately NOT `url.host = host`: the WHATWG host setter
 // keeps the existing port when the value it's given has none, so rewriting HA's
-// `http://10.0.0.5:8123/...` to a port-less public host left `https://example.org:8123/...`.
+// `http://192.0.2.5:8123/...` to a port-less public host left `https://example.org:8123/...`.
 // hostname/port must be set separately. The `]` check keeps IPv6 literals (`[::1]:8123`) intact.
 function setOrigin(url, proto, host) {
   const i = host.lastIndexOf(':');
