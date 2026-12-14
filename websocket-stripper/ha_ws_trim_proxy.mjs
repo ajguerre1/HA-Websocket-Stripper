@@ -974,6 +974,12 @@ function bridge(browserWs) {
 // ---- boot ----
 log(`ha-ws-trim-proxy v${VERSION} starting`);
 log(`mode: ${inAddon ? 'add-on' : 'dev'} | target ${HA_BASE} | allowlist via ${ALLOW_WS_URL}`);
+// Whether scoping is on, said either way. An update keeps the options an install saved, so one
+// that saved `scope_per_connection: false` before 0.3.1 made it the default is still off, and
+// with only the ON line further down, nothing would tell its owner.
+if (SCOPING) log(`per-connection scoping: on, ${SCOPE_BY_USER.size} user scope(s)`);
+else if (inAddon) log('per-connection scoping: OFF (scope_per_connection is false), so every connection gets the union of all dashboards. The add-on ships with it on; an install updated from 0.3.0 or earlier keeps a saved false. Change it on the add-on\'s Configuration tab.');
+else log('per-connection scoping: OFF (SCOPE_PER_CONNECTION is not 1), so every connection gets the union of all dashboards.');
 // Listen FIRST, before HA is known to be reachable. The add-on and HA core restart together
 // (host boot, a core update), and core can take minutes to answer — the proxy's job is to
 // wait for it, not to exit. HTTP proxies through immediately (502 while HA is down, like any

@@ -14,7 +14,7 @@ How this project reaches its users (agentic SDLC v3.0, guide §7). Written at ad
 
 ## Release
 
-1. The agent writes the release notes from the PRs merged since the last tag (`gh pr list --state merged --base main`) as a new top entry in `websocket-stripper/CHANGELOG.md`, which Home Assistant shows as the add-on's changelog.
+1. The agent writes the release notes from the PRs merged since the last tag (`gh pr list --state merged --base main`) as a new top entry in `websocket-stripper/CHANGELOG.md`, which Home Assistant shows as the add-on's changelog. A release that changes an option's default says so in its notes: the option, the old and new default, and that an install which saved the old value keeps it, since the Supervisor keeps saved options over new defaults (0.3.1's notes did this for `port` and `scope_per_connection`).
 2. When Alvaro asks for the release, the agent opens a release PR that sets the version in `config.yaml`, `package.json` (`npm version <version> --no-git-tag-version`, which also updates `package-lock.json`) and `VERSION` in `ha_ws_trim_proxy.mjs`. It's critical-lane, so it merges when Alvaro approves, and that merge publishes the update to the installs from this repository.
 3. Alvaro tags the merged commit `vYYYY.MM.N`.
 4. The release reaches Alvaro's Home Assistant only when it's deployed there, by Alvaro or by an agent with his go in the session (`AGENTS.md`), as the deployment doc in his private home-assistant repo describes. The add-on's files are copied from the merged commit with `git show`, not from a working tree, whose Windows line endings once broke the Dockerfile. Each file's checksum is compared on both sides, and then Home Assistant rebuilds the add-on from that copy.
