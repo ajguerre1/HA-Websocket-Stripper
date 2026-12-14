@@ -1,5 +1,6 @@
-# Multi-arch Node base; the Supervisor builds the right arch from config.yaml.
-FROM node:20-alpine
+# Node's current LTS. Its Alpine image is amd64 and arm64 only (Node 24 and later publish no
+# armv7 build), so config.yaml lists amd64 and aarch64; the Supervisor builds the right one.
+FROM node:26-alpine
 
 WORKDIR /app
 
