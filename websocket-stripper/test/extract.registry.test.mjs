@@ -63,7 +63,7 @@ test('unresolvable filters (no registry) yield nothing but do not throw', () => 
 // the card config is an entity_id, so the structural walk found none and the dashboard resolved
 // to just its two lights — the printer's 57 entities were stripped and the card rendered empty.
 // That reads as a broken card, not as a trimming problem, which is what makes it worth a test.
-const DEV = '43f1e9fddd670256ced58c9fe7971e41';
+const DEV = '0123456789abcdef0123456789abcdef';
 const DEV_REGS = {
   areas: [], labels: [],
   devices: [{ id: DEV, name: 'H2S_0938AC572400463' }],

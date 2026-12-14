@@ -342,7 +342,7 @@ export function extractEntities(config, allStates = [], opts = {}) {
     // Cards configured with a DEVICE instead of with entities.
     //
     // Found on a live instance: `custom:ha-bambulab-print_status-card` is configured as
-    // `printer: 43f1e9fddd670256ced58c9fe7971e41` — a device id — and looks up that device's
+    // `printer: 0123456789abcdef0123456789abcdef` — a device id — and looks up that device's
     // entities itself, in the browser. A structural walk sees no entity_id anywhere, so the
     // dashboard resolved to 2 entities (its two lights) and the printer's 57 were stripped.
     // The card then renders with nothing in it, which looks like a broken card rather than a
