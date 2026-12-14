@@ -100,6 +100,30 @@ describe('per-connection scoping is off when the switch is absent', () => {
     assert.ok(seen.has('light.living_room'), 'own dashboard');
     assert.ok(seen.has('light.kitchen'), 'the OTHER dashboard too — the union');
   });
+
+  // Off used to log nothing at all, so an install that kept scoping off never found out.
+  it('says at boot that scoping is off, and which switch would turn it on', () => {
+    assert.match(proxy.out, /per-connection scoping: OFF \(SCOPE_PER_CONNECTION is not 1\)/);
+  });
+});
+
+// The add-on's default is on, but an update keeps the options an install saved, so one that
+// saved `scope_per_connection: false` before 0.3.1 stays off. Its owner reads the add-on log.
+describe('an add-on install with scoping off says so', () => {
+  let mock, proxy, port;
+  before(async () => {
+    mock = await startMockHa({ configs: CONFIGS, users: USERS });
+    port = await getFreePort();
+    // SUPERVISOR_TOKEN is what makes the proxy run as the add-on; no options.json sets the switch.
+    proxy = spawnProxy({ mock, port, extraEnv: { SUPERVISOR_TOKEN: 'sup-token', ALLOW_WS_URL: mock.wsUrl } });
+    await proxy.waitForLog(/per-connection scoping/);
+  });
+  after(async () => { proxy.kill(); await mock.close(); });
+
+  it('names the option, and where to change it', () => {
+    assert.match(proxy.out, /per-connection scoping: OFF \(scope_per_connection is false\)/);
+    assert.match(proxy.out, /Configuration tab/);
+  });
 });
 
 describe('per-connection scoping', () => {
@@ -154,6 +178,10 @@ describe('per-connection scoping', () => {
     // overrides were skipped this is where it would show.
     const a = await seenBy(port, 'tok-a');
     assert.ok(a.has('switch.fan'), 'always_forward applied to the scope, not only to the union');
+  });
+
+  it('says at boot that scoping is on', () => {
+    assert.match(proxy.out, /per-connection scoping: on, 2 user scope\(s\)/);
   });
 
   it('never_forward still wins inside a scope', async () => {
