@@ -13,7 +13,4 @@ One row each time the standard or `AGENTS.md` got in the way.
 
 What adoption left open, each with its issue number.
 
-- An install that saved `scope_per_connection: false` keeps scoping off after the update to 0.3.1, and nothing says so ([#3](https://github.com/ajguerre1/HA-Websocket-Stripper/issues/3)).
-- `repository.yaml` names the parent's URL and its maintainer; it should name this fork and Alvaro. (`README.md`'s install step gives the parent's URL too.) ([#4](https://github.com/ajguerre1/HA-Websocket-Stripper/issues/4))
-- Move the add-on from Node 20, which is past its end of life, to the current LTS, with `npm ci` in the Dockerfile; today it runs `npm install` from `package.json` alone ([#5](https://github.com/ajguerre1/HA-Websocket-Stripper/issues/5)).
-- Take the parent's 0.2.5 fixes ([#6](https://github.com/ajguerre1/HA-Websocket-Stripper/issues/6)).
+Nothing.
