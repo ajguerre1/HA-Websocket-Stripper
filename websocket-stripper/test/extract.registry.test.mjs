@@ -66,7 +66,7 @@ test('unresolvable filters (no registry) yield nothing but do not throw', () => 
 const DEV = '0123456789abcdef0123456789abcdef';
 const DEV_REGS = {
   areas: [], labels: [],
-  devices: [{ id: DEV, name: 'H2S_0938AC572400463' }],
+  devices: [{ id: DEV, name: 'workshop-printer' }],
   entities: [
     { entity_id: 'sensor.printer_print_status', device_id: DEV, platform: 'bambu_lab' },
     { entity_id: 'sensor.printer_print_progress', device_id: DEV, platform: 'bambu_lab' },
