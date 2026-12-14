@@ -13,11 +13,14 @@ On a large instance, Lovelace dashboards load slowly because at startup the fron
 
 ## Mechanism
 
-HTTP: everything proxies straight to HA, untouched (frontend bundles, `/auth/*`, registries, `lovelace/config`, `/hacsfiles/*`, the camera proxy, ...).
+HTTP: everything proxies straight to HA (frontend bundles, `/auth/*`, registries, `lovelace/config`, `/hacsfiles/*`, the camera proxy, ...). Only a redirect changes. http-proxy's `autoRewrite` is off: it fixed a redirect's host but not its scheme, which behind an HTTPS terminator sent the browser from `https://` to `http://` and back forever. A `proxyRes` handler (`rewriteLocation`) points a redirect at HA's own address, and the auth flow's `redirect_uri` and `hass_url`, back at the origin the browser used, taking the scheme and host from the first `X-Forwarded-Proto` and `X-Forwarded-Host` entry. A relative redirect stays relative, and a third-party redirect or a custom-scheme `redirect_uri` (the companion app's `homeassistant://auth-callback`) is left alone.
 
 WebSocket (`/api/websocket`): the proxy terminates the browser's socket, opens its own socket to HA, and relays both ways, changing only:
 - `subscribe_entities` with no filter: it injects `entity_ids = <allowlist>`, so HA streams only those entities (trimmed at the source);
-- the `get_states` **result**: filtered to the allowlist.
+- the `get_states` **result**: filtered to the allowlist;
+- events on a `subscribe_events` subscription that delivers `state_changed` (no `event_type`, or `state_changed`): an event for an entity outside the allowlist is dropped. Without this, a client on that older path got every state change on the instance.
+
+The allowlist is the connection's own: its scope with per-connection scoping on, the union otherwise. `get_states`, a `subscribe_entities` with no filter and a `state_changed` subscription all wait until the scope is known. Home Assistant batches messages into a JSON array once the frontend asks it to coalesce (`supported_features`), and each element of such a frame is filtered like a single message.
 
 Everything else (the auth handshake, registry calls, config, events) passes through, so the real frontend renders the real cards. The browser sends its own user token in the ws auth; the proxy relays it untouched. With per-connection scoping on, the proxy also uses that token once, on a short-lived socket of its own, to ask `auth/current_user` who the connection belongs to (`websocket-stripper/DOCS.md`, "Per-connection scoping").
 
@@ -28,7 +31,7 @@ Everything else (the auth handshake, registry calls, config, events) passes thro
 ## Allowlist computation
 
 The union, across all configured dashboards, of:
-1. `extractEntities()` (`lovelace_extract.mjs`): it walks the card tree for entities in the standard keys (`entity`, `entities`, `entity_id`, `camera_image`, ...) across **all views**, and expands `auto-entities` filter cards against live states and the registries;
+1. `extractEntities()` (`lovelace_extract.mjs`): it walks the card tree for entities in the standard keys (`entity`, `entities`, `entity_id`, `camera_image`, ...) across **all views**, and expands `auto-entities` filter cards against live states and the registries. A card configured with a device rather than entities resolves that device's entities itself, in the browser, so any value on a card that is a registered device id, under any key, adds the device's enabled entities;
 2. every **real** entity id that appears anywhere in the dashboard config's text, which catches ids inside `button-card`, `mushroom-template` and `decluttering-card` templates that a structural walk can't parse.
 
 Each dashboard's set first gains its **group members** (`expandGroupMembers`, transitive through `attributes.entity_id`, members with a state only). Then `+ always_forward`, then `- never_forward` (`applyOverrides` in `ha_ws_trim_proxy.mjs`), so never wins, over group members too. A group named only in `always_forward` comes without its members. Over-inclusion is harmless (still tiny next to the instance); under-inclusion makes a card show "unavailable".
