@@ -196,11 +196,13 @@ const WATCH_EVENTS = ['lovelace_updated', 'entity_registry_updated', 'device_reg
 //  2) every REAL entity id appearing anywhere in the config text (catches ids inside
 //     button-card / mushroom-template / decluttering templates the walker can't parse).
 // Over-including is harmless (still tiny vs the instance); under-including breaks cards.
-function allowlistFor(cfg, states, registries, renderedTemplates) {
+function allowlistFor(cfg, states, registries, renderedTemplates, unsupported = []) {
   const real = new Set(states.map((s) => s.entity_id));
   // overInclude: forward every entity a card COULD show (don't shrink on volatile
   // state/attributes filters); registries resolve area/label/device/integration filters.
-  const out = new Set(extractEntities(cfg, states, { registries, overInclude: true, renderedTemplates }).entities);
+  const ex = extractEntities(cfg, states, { registries, overInclude: true, renderedTemplates });
+  unsupported.push(...ex.unsupported);
+  const out = new Set(ex.entities);
   const text = JSON.stringify(cfg);
   const re = /[a-z_][a-z0-9_]*\.[a-z0-9_]+/g;
   let m;
@@ -277,6 +279,21 @@ function applyOverrides(set, realIds) {
 }
 
 // Build the allowlist over all configured dashboards using an authed rpc().
+// What the extractor couldn't use on a dashboard: a filter key it doesn't know, an empty entry, a
+// template that didn't render, a regex switched off at its deadline. Each blanks part of a card,
+// and without a line here nothing says why (#23). Logged once, and again only when a dashboard's
+// list changes, since the allowlist is rebuilt on every registry or dashboard edit. A switched-off
+// regex is noted again for every value it meets, hence the de-duplication.
+const unsupportedLogged = new Map();   // url_path -> the list last logged, joined
+function logUnsupported(p, list) {
+  const uniq = [...new Set(list)].sort();
+  const key = uniq.join('\n');
+  if ((unsupportedLogged.get(p) ?? '') === key) return;
+  unsupportedLogged.set(p, key);
+  if (!uniq.length) { log(`  ${p}: unsupported filters: none now`); return; }
+  for (const u of uniq) log(`  ${p}: unsupported: ${u}`);
+}
+
 // Returns BOTH the union and each dashboard's own set. The per-dashboard sets were always
 // computed here — they were just discarded into the union — so keeping them costs nothing and
 // is what per-connection scoping selects from.
@@ -291,8 +308,10 @@ async function buildAllow(rpc, renderTemplate) {
     try {
       const cfg = await rpc({ type: 'lovelace/config', url_path: p });
       const tpls = await renderTemplates(cfg, renderTemplate);
-      const set = allowlistFor(cfg, states, registries, tpls);
+      const unsupported = [];
+      const set = allowlistFor(cfg, states, registries, tpls, unsupported);
       log(`  ${p}: ${set.size} entities`);
+      logUnsupported(p, unsupported);
       set.forEach((e) => union.add(e));
       applyOverrides(set, realIds);
       per.set(p, set);
