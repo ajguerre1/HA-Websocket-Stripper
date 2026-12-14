@@ -1,5 +1,52 @@
 # Changelog
 
+## 2026.12.1
+
+Versions now follow the release date: `YYYY.MM.N`, the Nth release of that month. Home Assistant
+reads 2026.12.1 as newer than 0.3.1. No option's default changed in this release.
+
+**Node 26, and no armv7.** The add-on was built on Node 20, which is past its end of life. It now
+builds on `node:26-alpine`, the current Node LTS, and installs exactly what `package-lock.json`
+pins (`npm ci`) where it used to resolve its dependencies afresh on every build. That image exists
+for `amd64` and `aarch64` only, and Node 24 and later publish no armv7 build, so `armv7` is no
+longer a supported architecture. Home Assistant itself dropped armv7 in 2025.12. On Node 26 the
+log shows one `[DEP0060] DeprecationWarning` about `util._extend` after the first request. It comes
+from the `http-proxy` library and is harmless.
+
+**`subscribe_events` no longer bypasses the allowlist.** A client that subscribed to state changes
+through the older `subscribe_events` call received every state change on the instance, and a
+batched frame (a JSON array, which Home Assistant sends once a client asks for coalescing) passed
+every filter untrimmed. State changes on that path are now trimmed to the connection's own
+allowlist, per-connection scope included, and the subscription waits until the scope is known, as
+`get_states` and `subscribe_entities` already did. Every message inside a batched frame goes
+through the same filter as a single message.
+
+**Cards that name a device id get that device's entities.** Any value on a card that is a
+registered device id, under any key, now adds that device's enabled entities to the dashboard's
+allowlist, where those cards used to come up empty.
+
+**No redirect loop behind an HTTPS terminator.** Behind a reverse proxy that ends TLS, the proxy
+rewrote a redirect's host but not its scheme, so the page bounced between `https://` and `http://`.
+Redirects, and the login flow's `redirect_uri` and `hass_url`, now point back at the origin the
+browser used. The companion app's `homeassistant://auth-callback` is left alone, and a relative
+redirect keeps its path.
+
+**The log says at boot whether per-connection scoping is on.** 0.3.1 turned `scope_per_connection`
+on by default, but an install that had saved `false` keeps it, and nothing said so. Right after the
+`mode:` line, the log now shows `per-connection scoping: on, <n> user scope(s)`, or a
+`per-connection scoping: OFF` line that says where to turn it on.
+
+**The repository names this fork.** `repository.yaml` names `ajguerre1/HA-Websocket-Stripper` and
+its maintainer.
+
+The `subscribe_events`, device-id and redirect fixes come from the upstream add-on's 0.2.4 and
+0.2.5, adapted to per-connection scoping.
+
+Known gaps, to be fixed in a later release: a subscription with `event_type: "*"` is not filtered
+and still receives every state change, and on a subscription with no event type, other events
+about an entity outside the allowlist (`automation_triggered`, for example) are dropped along with
+that entity's state changes.
+
 ## 0.3.1
 
 **Websocket compression on the browser leg.** The `ws` library does not enable compression on the
