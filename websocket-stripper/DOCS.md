@@ -196,7 +196,14 @@ else.
 
 Filter values accept the same forms auto-entities itself accepts — an exact id, a `*` glob
 (anchored), or a `/regex/` (**not** auto-anchored; include your own `^`/`$`) — on every key
-below, not just `entity_id`.
+below, not just `entity_id`. Its other forms work too: comparisons such as `< 20`, `>= 5` or
+`!= off`; `$$…` to match a list or object attribute as JSON; and `30 m ago` (or `h`, `d`) for a
+timestamp's age.
+
+A `/regex/` that backtracks catastrophically, such as `/^(\w+\s?)+$/`, is stopped after 50 ms
+on one value and then switched off until the add-on restarts, so it can't freeze every panel;
+the cards it fed lose those entities, so rewrite it without a nested quantifier. An empty
+filter entry, which the visual editor can leave behind, is skipped.
 
 | Key | Resolved how |
 |---|---|

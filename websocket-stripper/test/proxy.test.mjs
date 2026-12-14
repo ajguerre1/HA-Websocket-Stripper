@@ -277,7 +277,8 @@ describe('survives an HA restart', () => {
 
   it('does not crash on a client reset while HA has not answered an upgrade', async () => {
     // Freeze HA mid-upgrade so the proxy's client socket sits in the pre-101 window, where
-    // http-proxy has not yet attached its own 'error' handler.
+    // http-proxy 1.18.1 had not yet attached its own 'error' handler. http-proxy-3 attaches one
+    // earlier; the proxy's own guard has to hold whatever the library does.
     mock.setHangUpgrades(true);
     try {
       const sock = await rawUpgrade(port, '/api/camera_stream/ws');
