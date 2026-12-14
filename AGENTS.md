@@ -6,7 +6,7 @@ This project follows agentic SDLC v3.0 (`ajguerre1/agentic-sdlc`, `AGENTIC_SDLC.
 
 - **What it is:** a Home Assistant add-on (Home Assistant now calls them apps): a Node reverse proxy that serves the real HA frontend but trims the entity websocket (`get_states`, `subscribe_entities`) to the entities each configured dashboard uses. It all lives in `websocket-stripper/`: `ha_ws_trim_proxy.mjs` is the proxy, `lovelace_extract.mjs` finds the entities a dashboard uses, and `config.yaml` and `Dockerfile` make the add-on. How it works, and why: `docs/architecture.md`. The options: `websocket-stripper/DOCS.md`.
 - **Fork:** a public fork of `GabrielGoldsteinAnidea/HA-Websocket-Stripper` (the `upstream` remote). Home Assistant installs this add-on from this fork's `main`: Alvaro's runs it as a local add-on, deployed by hand from `main`, and any other Home Assistant through this repository (`docs/agentic-sdlc/RELEASES.md`).
-- **Stack:** Node, ES modules (`.mjs`), with `http-proxy` and `ws`; tests on `node:test`. The add-on ships on `node:20-alpine`, and each Home Assistant builds it from the Dockerfile.
+- **Stack:** Node, ES modules (`.mjs`), with `http-proxy` and `ws`; tests on `node:test`. The add-on ships on `node:26-alpine`, for `amd64` and `aarch64`, and each Home Assistant builds it from the Dockerfile.
 - **Modules:** E (releases, `docs/agentic-sdlc/RELEASES.md`) and P (public repo).
 - **Live systems:** the add-on runs on Alvaro's Home Assistant. Agents may read its logs and state through Home Assistant: the `home-assistant` MCP tools, or the machine-wide store as Alvaro's global `CLAUDE.md` says, never a token in a file. A read changes nothing there. Agents never restart, rebuild, update, reconfigure or uninstall it without Alvaro's go in the session, and afterwards they put back what they changed. Tests drive the real proxy against `websocket-stripper/test/mock-ha.mjs`, never a real Home Assistant.
 
@@ -18,7 +18,7 @@ npm ci
 npm test
 ```
 
-There's no lint, typecheck or build step. CI runs the tests on the Node major the Dockerfile ships (20 today); locally, a newer Node is fine.
+There's no lint, typecheck or build step. CI runs the tests on the Node major the Dockerfile ships (26 today); locally, a newer Node is fine.
 
 ## Lanes
 

@@ -7,7 +7,6 @@ url: https://github.com/ajguerre1/HA-Websocket-Stripper
 arch:
   - amd64
   - aarch64
-  - armv7
 init: false
 # host_network: lets the add-on see the REAL browser IP (not the Docker gateway
 # 172.30.32.1), so HA's trusted_networks auth provider can match the kiosk's LAN IP
