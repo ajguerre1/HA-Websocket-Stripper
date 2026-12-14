@@ -74,7 +74,7 @@ own.
 ## Install as a Home Assistant add-on
 
 1. HA → **Settings → Add-ons → Add-on Store → ⋮ → Repositories**, add:
-   `https://github.com/GabrielGoldsteinAnidea/HA-Websocket-Stripper`
+   `https://github.com/ajguerre1/HA-Websocket-Stripper`
 2. Install **WebSocket Stripper**, open **Configuration**, and set `dashboards` to your own
    dashboards' `url_path` values (Settings → Dashboards). It ships **empty** — until you set
    it, the add-on refuses `/api/websocket` and says so in the log, rather than silently
