@@ -83,6 +83,18 @@ async function seenBy(port, token) {
   return new Set(res.result.map((s) => s.entity_id));
 }
 
+// The entity ids of every state_changed event a client receives, batched frames included.
+function collectStateChanged(c) {
+  const seen = [];
+  c.ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+    for (const x of Array.isArray(m) ? m : [m]) {
+      if (x?.type === 'event' && x.event?.event_type === 'state_changed') seen.push(x.event.data.entity_id);
+    }
+  });
+  return seen;
+}
+
 describe('per-connection scoping is off when the switch is absent', () => {
   let mock, proxy, port;
   before(async () => {
@@ -188,6 +200,30 @@ describe('per-connection scoping', () => {
     const a = await seenBy(port, 'tok-a');
     assert.ok(!a.has('sensor.temperature'), 'on dashboard A, but excluded');
   });
+
+  // The older subscribe_events path is filtered too (upstream 0.2.5), and against the
+  // connection's SCOPE: filtering it against the union would hand a scoped kiosk the state
+  // changes of every other dashboard.
+  it('subscribe_events state_changed delivers only the scope, batched or not', async () => {
+    const c = haClient(`ws://127.0.0.1:${port}/api/websocket`, 'tok-a');
+    await c.authed;
+    const seen = collectStateChanged(c);
+    const sub = await c.rpc({ type: 'subscribe_events', event_type: 'state_changed' });
+    assert.ok(sub.success !== false, `subscribe_events failed: ${JSON.stringify(sub.error)}`);
+
+    mock.fireEvent('state_changed', { entity_id: 'light.living_room', new_state: {} });
+    mock.fireEvent('state_changed', { entity_id: 'light.kitchen', new_state: {} });
+    mock.fireEventBatch('state_changed', [
+      { entity_id: 'sensor.humidity', new_state: {} },
+      { entity_id: 'light.living_room', new_state: {} },
+    ]);
+    await delay(300);
+    c.close();
+
+    assert.ok(seen.includes('light.living_room'), 'its own dashboard still arrives');
+    assert.ok(!seen.includes('light.kitchen'), 'dashboard B is in the union, not in this scope');
+    assert.ok(!seen.includes('sensor.humidity'), 'nor inside a batched frame');
+  });
 });
 
 describe('a scope that resolves to nothing falls back rather than emptying', () => {
@@ -244,6 +280,25 @@ describe('a slow user lookup must not reorder frames', () => {
     const ids = new Set(a.result.map((s) => s.entity_id));
     assert.ok(!ids.has('light.kitchen'), 'released against the SCOPE, not the union');
     c.close();
+  });
+
+  it('a state_changed subscription waits for the scope too', async () => {
+    const c = haClient(`ws://127.0.0.1:${port}/api/websocket`, 'tok-a');
+    await c.authed;
+    const seen = collectStateChanged(c);
+    const sub = c.rpc({ type: 'subscribe_events', event_type: 'state_changed' });
+    // The lookup takes 600 ms. Had the subscription gone through at once, this event would be
+    // filtered against the union, which still holds dashboard B, and arrive.
+    await delay(150);
+    mock.fireEvent('state_changed', { entity_id: 'light.kitchen', new_state: {} });
+    const res = await sub;
+    assert.ok(res.success !== false, `subscribe_events failed: ${JSON.stringify(res.error)}`);
+    mock.fireEvent('state_changed', { entity_id: 'light.kitchen', new_state: {} });
+    mock.fireEvent('state_changed', { entity_id: 'light.living_room', new_state: {} });
+    await delay(300);
+    c.close();
+    assert.ok(seen.includes('light.living_room'), 'subscribed once the scope was known');
+    assert.ok(!seen.includes('light.kitchen'), 'nothing outside the scope, before or after it settled');
   });
 });
 

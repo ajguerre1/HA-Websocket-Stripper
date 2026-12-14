@@ -165,6 +165,65 @@ describe('proxy integration (strip on)', () => {
   });
 });
 
+describe('subscribe_events state_changed is filtered too', () => {
+  let mock, proxy, port;
+  before(async () => {
+    mock = await startMockHa();
+    port = await getFreePort();
+    proxy = spawnProxy({ mock, dashPaths: 'test-dash', port });
+    await proxy.waitForLog(/union allowlist for/);
+  });
+  after(async () => { proxy.kill(); await mock.close(); });
+
+  // The egress filter only matched subscribe_entities. A client using the older
+  // subscribe_events("state_changed") path received EVERY entity on the instance. It went
+  // unnoticed because HA batches messages into a JSON array, and every `m.type` check sees
+  // undefined on an array, so those frames fell through every branch untouched.
+  it('drops disallowed entities from batched state_changed frames', async () => {
+    const c = haClient(`ws://127.0.0.1:${port}/api/websocket`);
+    await c.authed;
+    const seen = [];
+    c.ws.on('message', (raw) => {
+      let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+      for (const x of Array.isArray(m) ? m : [m]) {
+        if (x?.type === 'event' && x.event?.event_type === 'state_changed') seen.push(x.event.data.entity_id);
+      }
+    });
+    c.send({ id: 99, type: 'subscribe_events', event_type: 'state_changed' });
+    await new Promise((r) => setTimeout(r, 200));
+
+    mock.sendRaw(JSON.stringify([
+      { id: 99, type: 'event', event: { event_type: 'state_changed', data: { entity_id: 'light.living_room', new_state: {} } } },
+      { id: 99, type: 'event', event: { event_type: 'state_changed', data: { entity_id: 'light.decoy', new_state: {} } } },
+    ]));
+    await new Promise((r) => setTimeout(r, 300));
+    c.close();
+
+    assert.ok(seen.includes('light.living_room'), 'an allowed entity still arrives');
+    assert.ok(!seen.includes('light.decoy'), 'a disallowed entity must not reach the browser');
+  });
+
+  // The frontend asks HA to coalesce (supported_features), and HA then sends it JSON arrays.
+  // Every filter has to look inside one, not only the state_changed drop: a get_states result
+  // inside an array would otherwise reach the browser untrimmed, the whole instance.
+  it('trims a get_states result that arrives inside a batched frame', async () => {
+    const c = haClient(`ws://127.0.0.1:${port}/api/websocket`);
+    await c.authed;
+    const frames = [];
+    c.ws.on('message', (raw) => { try { frames.push(JSON.parse(raw.toString())); } catch {} });
+    c.send({ type: 'supported_features', features: { coalesce_messages: 1 } });
+    const id = c.send({ type: 'get_states' });
+    await new Promise((r) => setTimeout(r, 400));
+    c.close();
+
+    const res = frames.filter(Array.isArray).flat().find((x) => x?.id === id && x.type === 'result');
+    assert.ok(res, 'the reply came batched, so this exercises the array path');
+    const ids = res.result.map((s) => s.entity_id);
+    assert.ok(ids.includes('light.living_room'), 'an allowed entity is kept');
+    assert.ok(!ids.includes('light.decoy'), 'the batched result is trimmed like a single one');
+  });
+});
+
 describe('live allowlist rebuild on lovelace_updated', () => {
   let mock, proxy, port;
   before(async () => {
